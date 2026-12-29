@@ -823,6 +823,71 @@
     return n ? 100 - s / n : null;
   }
 
+  // ---------------------------------------------------------------- what a person reads: three groups, one reason
+  // Six 落點 are worked out; a list shows three groups (and 沒有去年資料 on its own, never guessed).
+  const BUCKETS = ['good', 'near', 'hard', 'none'];
+  const BUCKET_OF = { 穩: 'good', 適中: 'good', 衝: 'near', 難: 'hard', 不符: 'hard', 無資料: 'none' };
+  const bucketOf = tier => BUCKET_OF[tier] || null;
+  const COMPACT = { 識: 'APCS觀念', 實: 'APCS實作' };
+  /** A stage's subjects in as few characters as read clearly: 社會, 國英社. */
+  const shortParts = ps => (ps.length === 1 ? SUBJ_NAME[ps[0]] || ps[0] : ps.map(p => COMPACT[p] || p).join(''));
+  const firstTwo = xs => (xs.length > 2 ? `${xs.slice(0, 2).join('、')}等 ${xs.length} 科` : xs.join('、'));
+  /** What failed in 檢定: the subjects not taken, and how far off the others are. */
+  function thGaps(th) {
+    const out = [], untaken = [], either = th.items.filter(i => i.either);
+    if (either.length && !either[0].groupOk) {
+      const near = either.filter(i => i.mine != null && i.need != null).sort((a, b) => (a.need - a.mine) - (b.need - b.mine))[0];
+      if (near) out.push(`${SUBJ_NAME[near.k]}差 ${near.need - near.mine} 級分`); else untaken.push('數學');
+    }
+    for (const i of th.items) {
+      if (i.either || i.ok) continue;
+      if (i.k === '聽') out.push(`英聽要 ${i.need} 級`);
+      else if (i.mine == null) untaken.push(SUBJ_NAME[i.k] || i.k);
+      else if (typeof i.need === 'number') out.push(`${SUBJ_NAME[i.k] || i.k}差 ${i.need - i.mine} 級分`);
+      else out.push(`${SUBJ_NAME[i.k] || i.k}沒到${i.label}`);
+    }
+    return { out, untaken };
+  }
+  /** The one thing that decides a 申請 系 for these scores, short enough for a list row. e: evaluate()'s result. */
+  function reasonLine(d, e) {
+    if (e.th && !e.th.ok) {
+      const { out, untaken } = thGaps(e.th);
+      if (untaken.length) return `要考${firstTwo(untaken)}`;
+      return `檢定沒過：${out.length > 2 ? `${out.slice(0, 2).join('、')}等 ${out.length} 項` : out.join('、')}`;
+    }
+    const c = e.cmp;
+    if (!c) return '用到的科目你都沒考';
+    if (c.status === 'free') return '過檢定就進二階';
+    if (c.status === 'arts') return '只看術科成績';
+    if (!d.r115) return '116 新設或改名';
+    if (e.tier === '難' && e.screenZero && e.screenZero.length) return `要考${firstTwo(e.screenZero.map(k => SUBJ_NAME[k]))}`;
+    if (c.status === 'fail') {
+      if (c.missing && c.missing.length) return `要考${firstTwo(c.missing.map(k => SUBJ_NAME[k]))}`;
+      const w = c.worst;
+      return w.res === 'short' ? `${shortParts(w.parts)}過去年最低，但今年收得少` : `${shortParts(w.parts)}差 ${-w.diff} 級分`;
+    }
+    if (c.status === 'unknown') {
+      const u = c.unknown[0];
+      return u.open ? '去年沒篩掉人，今年收得少' : u.ref ? '今年收得少，看不出' : `去年沒用${shortParts(u.parts)}篩選`;
+    }
+    if (c.status === 'maybe') { const s = c.stages.find(x => x.res === 'maybe'); return `${shortParts(s.parts)}差 ${-s.diff} 級分，但今年收得多`; }
+    if (c.status === 'edge') return `${shortParts(c.stages.find(x => x.res === 'edge').parts)}剛好是去年最低，要比同分`;
+    if (e.thRisk) return '每關都過，但檢定很接近';
+    if (c.minDiff == null) return '去年沒有篩掉人';
+    if (c.minDiff === 0) return '每關都過，有一關剛好';
+    return c.stages.length > 1 ? `每關都過，最少高 ${c.minDiff} 級分` : `比去年最低高 ${c.minDiff} 級分`;
+  }
+  /** The same for a 分發 系組. e: evaluateUac()'s result. */
+  function reasonLineUac(d, e) {
+    const nm = k => AST_NAME[k] || SUBJ_NAME[k] || k;
+    if (e.missing.length) return `要考${firstTwo(e.missing.map(nm))}`;
+    if (e.thFail.length) return `檢定沒過：${e.thFail[0].map(a => (a.k === '聽' ? `英聽要 ${a.t} 級` : `${nm(a.k)}要${a.t}`)).join('或')}${e.thFail.length > 1 ? `等 ${e.thFail.length} 項` : ''}`;
+    if (e.arts) return '要考術科';
+    if (e.margin == null) return d.r115 ? '去年沒有錄取分數' : '116 新的系組';
+    const m = Math.abs(e.margin).toFixed(1);
+    return m === '0.0' ? '跟去年最低差不多' : `平均每科${e.margin >= 0 ? '多' : '差'} ${m} 級分`;
+  }
+
   return {
     SUBJ, SUBJ_NAME, LEVELS, TIERS, SAFE_RATIO, REACH_RATIO,
     val, sumOf, checkThreshold, countAtOrAbove, topPercent, compareCuts, screenPlan, missingUse, stage1Groups, stage1Uses,
@@ -831,5 +896,6 @@
     expected115, thresholdRisk, evaluate, chanceKey, cutTop, avgCut, satShare, targets, conflicts, fmtDay,
     splitTop, reviewGroups, stage2Kind, stage2, hasInterview, hasWritten, noVisit,
     AST, AST_NAME, AST_FROM, UAC_SAFE, UAC_REACH, gsat60, topAt, atTop, estimateAst, scores60, evaluateUac, uacSelectivity,
+    BUCKETS, bucketOf, shortParts, reasonLine, reasonLineUac,
   };
 });

@@ -273,7 +273,7 @@
       return rows.length * 64 - 10;
     }, { sub });
     if (spec.boost.length) bars('怎麼進步', spec.boost, '加哪一科、加到幾級分，落點變好的系最多');
-    if (spec.groups.length) bars('最有機會的學群', spec.groups, '穩過＋應該過的系 / 這個學群的系');
+    if (spec.groups.length) bars('最有機會的學群', spec.groups, '有把握的系 / 這個學群的系');
 
     // 還可以考慮: a pill and a name a line
     const more = spec.more || {};

@@ -436,3 +436,32 @@ test('分發 selectivity reads the cut as a rank, so 臺大醫學系 ranks above
   assert.ok(L.uacSelectivity(med, UT) > 95, String(L.uacSelectivity(med, UT)));
   assert.ok(L.uacSelectivity(low, UT) < L.uacSelectivity(med, UT));
 });
+
+// ---- the three groups people see
+test('every 落點 falls in exactly one group, in order, and nothing else does', () => {
+  assert.deepEqual(L.TIERS.map(L.bucketOf), ['good', 'good', 'near', 'hard', 'hard', 'none']);
+  assert.ok(L.TIERS.every(t => L.BUCKETS.includes(L.bucketOf(t))));
+  assert.equal(L.bucketOf('別的'), null);
+});
+
+test('every real 系 gets one group and one plain reason, whatever the scores', () => {
+  const cases = [S({ 國: 12, 英: 11, 數A: 9, 數B: 10, 社: 12, 自: 9 }), S({ 國: 15, 英: 15, 數A: 15, 數B: 15, 社: 15, 自: 15, 聽: 'A' }), S({ 國: 8, 社: 7 })];
+  for (const s of cases) for (const d of D.depts) {
+    const e = L.evaluate(d, s, O);
+    assert.ok(L.BUCKETS.includes(L.bucketOf(e.tier)), d.c);
+    const why = L.reasonLine(d, e);
+    assert.ok(why && why.length <= 30 && !/undefined|null|NaN/.test(why), `${d.c} ${why}`);
+  }
+});
+
+test('the reason is the gate that decides: 檢定 first, then the worst stage', () => {
+  const cut = [{ raw: '社會12', s: ['社'], v: 12 }];
+  const d = dept({ sub: [sub('社', null, 3)], cut, mult: { 社: 3 } });
+  const why = s => L.reasonLine(d, L.evaluate(d, S(s), O));
+  assert.match(why({ 社: 9 }), /社會.*3 級分/);
+  assert.equal(why({ 國: 12 }), '用到的科目你都沒考');
+  const th = dept({ sub: [sub('英', '頂標', null), sub('社', null, 3)], cut, mult: { 社: 3 } });
+  const e = L.evaluate(th, S({ 英: STD.英.頂標 - 2, 社: 15 }), O);
+  assert.equal(L.bucketOf(e.tier), 'hard');
+  assert.equal(L.reasonLine(th, e), '檢定沒過：英文差 2 級分');
+});
