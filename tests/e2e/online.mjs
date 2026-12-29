@@ -35,6 +35,12 @@ try {
   ok(served.some(p => /^data\/app-data\.[0-9a-f]+\.gz$/.test(p)), 'the data file is fetched once');
   ok(served.filter(p => p.startsWith('data/')).length === 1, 'and only once (the head preloads it, the page reads that)');
   ok(!errors.length, 'no page errors ' + errors.join(' | '));
+  // what you save is there after a reload, on the tab you were on
+  await page.evaluate(() => { const st = window.__app.st(); st.ob = 1; st.scores.國 = '12'; st.plan = ['001012', '001022']; st.fav = ['001012', '001022', '001032']; window.__app.render(); location.hash = '#plan'; });
+  await page.waitForTimeout(400); // the debounced save
+  await page.reload();
+  await page.waitForSelector('#planList [data-code]', { timeout: 15_000 }).catch(() => {});
+  ok(await page.locator('#planList [data-code]').count() === 2 && await page.locator('#favList [data-cand]').count() === 1, '志願 and 候選 survive a reload, on the same tab');
   // (localhost is a secure context: the service worker registers there too.)
   await page.waitForFunction(() => navigator.serviceWorker?.controller || navigator.serviceWorker.ready.then(() => true), null, { timeout: 15_000 }).catch(() => {});
   await page.reload();

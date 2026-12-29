@@ -8,7 +8,7 @@ const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 13'] }); const p = await ctx.newPage();
 const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-await p.goto(pathToFileURL(join(root, 'dist', 'index.html')).href + '#exam'); await p.waitForSelector('#exam .xp-y');
+await p.goto(pathToFileURL(join(root, 'dist', 'offline.html')).href + '#exam'); await p.waitForSelector('#exam [data-xsubj]');
 await p.evaluate(() => { window.__app.st().ex = { open: true, wrong: [], hist: {} }; });
 const ids = await p.evaluate(() => window.EXAM_INDEX.map(x => x.id));
 const problems = [];
@@ -16,7 +16,8 @@ for (const id of ids) {
   await p.evaluate(() => { window.__app.st().ex.s = null; });
   await p.click('[data-xact="home"]').catch(() => {});
   await p.evaluate(() => window.__app.render());
-  await p.click(`[data-xpaper="${id}"]`); await p.click('#xMode [data-xact="practice"]');
+  await p.click(`[data-xsubj="${await p.evaluate(x => window.EXAM_INDEX.find(q => q.id === x).subj, id)}"]`);
+  await p.click(`#xPapers [data-xpaper="${id}"]`); await p.click('#xMode [data-xact="practice"]');
   await p.waitForSelector('#exam .xq');
   const n = await p.evaluate(() => window.__app.st().ex.s.qs.length);
   for (let i = 0; i < n; i++) {

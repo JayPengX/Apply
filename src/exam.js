@@ -213,36 +213,30 @@ window.ExamUI = function (ctx) {
     const e = ex(), s = sess();
     const subs = [...new Set(INDEX.map(p => p.subj))].sort((a, b) => SUBJ_ORDER.indexOf(a) - SUBJ_ORDER.indexOf(b));
     if (!subs.includes(ui.qs)) ui.qs = subs[0];
-    const row = (kind, subj) => {
-      const ps = INDEX.filter(p => p.kind === kind && p.subj === subj);
-      if (!ps.length) return '';
-      return `<li class="xp-row"><b>${esc(short(subj))}</b><span class="xp-ys">${ps.map(p => { const h = e.hist[p.id] && e.hist[p.id][0]; return `<button type="button" class="xp-y" data-xpaper="${p.id}">${p.y}${h ? `<small>${Math.round((h.g / (h.m || 1)) * 100)}%</small>` : ''}</button>`; }).join('')}</span></li>`;
-    };
-    const kinds = ['gsat', 'ast'].map(k => {
-      const rows = subs.map(sj => row(k, sj)).join('');
-      return rows ? `<section class="sec">${ctx.hIcon(k === 'gsat' ? 'doc' : 'book', `${KIND[k]}整份考卷`)}<p class="sub">${k === 'gsat' ? '學科能力測驗' : '分科測驗'} 111–115。% 是上次模擬考得分率。</p><ul class="xp-list">${rows}</ul></section>` : '';
-    }).join('');
+    // whole papers of the subject picked, newest first
+    const papers = INDEX.filter(p => p.subj === ui.qs).sort((a, b) => b.y - a.y);
+    const years = papers.map(p => { const h = e.hist[p.id] && e.hist[p.id][0]; return `<button type="button" class="xp-y" data-xpaper="${p.id}" aria-label="${p.y} ${KIND[p.kind]}${esc(short(p.subj))}">${p.y}${h ? `<small>${Math.round((h.g / (h.m || 1)) * 100)}%</small>` : ''}</button>`; }).join('');
     const resume = s && !s.done ? `<section class="sec xr-card"><div><b>${esc(s.title)}</b><small>${s.mode === 'full' ? '模擬考' : '練習'}・第 ${s.i + 1}／${s.qs.length} 題${s.dur ? `・剩 ${fmtT(s.dur - elapsed(s))}` : ''}</small></div><div class="xr-act"><button class="btn primary sm" type="button" data-xact="resume">繼續</button><button class="btn sm" type="button" data-xact="quit">放棄</button></div></section>` : s && s.done ? `<section class="sec xr-card"><div><b>${esc(s.title)}</b><small>上次結果：${s.got}／${s.max} 分</small></div><div class="xr-act"><button class="btn sm" type="button" data-xact="result">看結果</button></div></section>` : '';
     // one tile per subject: how you do on it so far, and how many of its questions sit in 錯題本
     const wrongBy = {};
     e.wrong.forEach(k => { const p = INDEX.find(x => x.id === k.split('#')[0]); if (p) wrongBy[p.subj] = (wrongBy[p.subj] || 0) + 1; });
     const tile = sj => {
       const a = e.acc[sj], pct = a && a[1] ? Math.round((a[0] / a[1]) * 100) : null;
-      return `<button type="button" class="xt${ui.qs === sj ? ' on' : ''}" data-xsubj="${esc(sj)}" aria-pressed="${ui.qs === sj}"><b>${esc(short(sj))}</b><small>${pct == null ? '還沒練' : `答對 ${pct}%`}${wrongBy[sj] ? `・錯 ${wrongBy[sj]}` : ''}</small><span class="xt-bar ${pct == null ? '' : pct >= 70 ? 'hi' : pct >= 45 ? 'mid' : 'lo'}"><i style="width:${pct || 0}%"></i></span></button>`;
+      return `<button type="button" class="xt${ui.qs === sj ? ' on' : ''}" data-xsubj="${esc(sj)}" aria-pressed="${ui.qs === sj}"><b>${esc(short(sj))}</b>${pct == null ? '' : `<small>答對 ${pct}%${wrongBy[sj] ? `・錯 ${wrongBy[sj]}` : ''}</small>`}</button>`;
     };
     const gs = subs.filter(sj => INDEX.some(p => p.kind === 'gsat' && p.subj === sj)), as = subs.filter(sj => !gs.includes(sj));
-    root.innerHTML = `<header class="page-h"><div><h1>練習</h1><p>大考中心 111–115 學測、分科考古題：小測驗每題對答案，整份考卷可以計時模擬。</p></div></header>
-      ${ctx.homeTop ? ctx.homeTop() : ''}
+    root.innerHTML = `<header class="page-h"><div><h1>練習</h1></div></header>
       ${resume}
-      <section class="sec xq-panel" id="xqQuick">${ctx.hIcon('pencil', '小測驗')}<p class="sub">選一科，從 111–115 年的選擇（填）題隨機出題，每題馬上對答案。</p>
+      ${ctx.homeTop ? ctx.homeTop() : ''}
+      <section class="sec xq-panel" id="xqQuick"><h2>選一科練</h2>
         <p class="xt-lab">學測</p><div class="xtiles">${gs.map(tile).join('')}</div>
         ${as.length ? `<p class="xt-lab">分科</p><div class="xtiles">${as.map(tile).join('')}</div>` : ''}
         <div class="xq-set"><div class="segctl" role="group" aria-label="題數">${[10, 20, 40].map(n => `<button type="button" data-xqn="${n}" aria-pressed="${(ui.qn || 10) === n}">${n} 題</button>`).join('')}</div>
         ${catChips(ui.qs)}</div>
-        <button class="btn primary xq-go" type="button" data-xact="quick">${icon('pencil', 'sm')}開始 ${esc(short(ui.qs))}${ui.cat ? '・' + esc(ui.cat) : ''} ${ui.qn || 10} 題</button></section>
-      <section class="sec xq-more"><button class="xq-wrong" type="button" data-xact="wrong" ${e.wrong.length ? '' : 'disabled'}><span>${icon('reset', 'sm')}<b>錯題本</b><small>${e.wrong.length ? '答錯的題目自動收進來，答對就移出' : '答錯的題目會自動收進來'}</small></span><b class="num">${e.wrong.length}</b></button>
-        <label class="fcheck"><input type="checkbox" id="xOpen" ${e.open ? 'checked' : ''}> 整份考卷包含非選擇題（Orbit AI 照評分原則批改）</label></section>
-      ${kinds || '<p class="hint">考古題資料還沒有放上來。</p>'}
+        <button class="btn primary block xq-go" type="button" data-xact="quick">開始 ${esc(short(ui.qs))}${ui.cat ? '・' + esc(ui.cat) : ''} ${ui.qn || 10} 題</button></section>
+      ${papers.length ? `<section class="sec" id="xPapers"><h2>${esc(short(ui.qs))}整份考卷</h2><div class="xp-ys">${years}</div>
+        <label class="fcheck"><input type="checkbox" id="xOpen" ${e.open ? 'checked' : ''}> 包含非選擇題（Orbit AI 批改）</label></section>` : ''}
+      <button class="xq-wrong" type="button" data-xact="wrong" ${e.wrong.length ? '' : 'disabled'}><b>錯題本</b><small>${e.wrong.length ? '答對就移出' : '答錯的題目會收進來'}</small><span class="num">${e.wrong.length}</span></button>
       <p class="hint xp-src">試題、答案、評分原則：大考中心（ceec.edu.tw），著作權屬大考中心，非營利使用。</p>`;
   }
 
@@ -550,7 +544,7 @@ window.ExamUI = function (ctx) {
   // leaving the tab pauses a practice clock; a mock exam keeps running, like the real one
   function leave() { const s = sess(); if (s && !s.done && !s.dur && !s.pauseAt) { s.pauseAt = Date.now(); save(); } clearInterval(timer); document.body.classList.remove('xfocus'); }
   function enter() { const s = sess(); if (s && !s.done && s.pauseAt && ui.view === 'run') { s.paused += Date.now() - s.pauseAt; s.pauseAt = null; } draw(); }
-  /** From 首頁 or 怎麼進步: 10 questions of one subject right away. */
+  /** From 練習's top or 怎麼進步: 10 questions of one subject right away. */
   function quickStart(subj) { ui.qs = subj; ui.cat = ''; quick(subj, 10).catch(() => toast('題目載入失敗，請確認網路連線')); }
   return { draw, enter, leave, onClick, onInput, onChange, onToggle, onKey, quickStart, has: () => INDEX.length > 0 };
 };
