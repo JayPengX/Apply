@@ -86,7 +86,7 @@
 
 網頁本身是**一個 HTML 檔**（約 1.9 MB，網路傳輸約 1.2 MB），資料全部內建，打開以後不用網路也能用，手機和電腦都能用（考古題每份另外下載）。
 
-- 線上版：<https://jaypengx.com/apply/>。Orbit-Showcase 的部署（`.github/workflows/deploy.yml`）從這個 repo 的 main 拿 `docs/`，放到 jaypengx.com/apply/；它每小時看一次這裡的 main 有沒有新的，有就重新部署（`scripts/demo/stale.mjs`），所以推到 main 後白天約一小時內上線（最晚隔天早上）。
+- 線上版：<https://jaypengx.com/apply/>。Orbit-Showcase 的部署（`.github/workflows/deploy.yml`）從這個 repo 的 main 拿 `docs/`，放到 jaypengx.com/apply/；它每小時看一次這裡的 main 有沒有新的，有就重新部署（`scripts/demo/stale.mjs`），所以推到 main 後約一小時內上線，白天晚上都一樣。
 - 舊網址：GitHub Pages 只部署 [`moved/index.html`](moved/index.html)，一打開就轉到新網址，不顯示任何頁面，也不帶任何資料（新網址從頭開始）；只有校系連結（`#d=校系代碼`）照樣帶過去。以前轉址帶資料用的 `#moved=` 連結打開也不會帶入任何東西。
 - 離線版：下載 [`docs/offline.html`](docs/offline.html)（資料在檔案裡的同一個網頁），用瀏覽器打開就好（沒有 Orbit Pass，資料只在那個瀏覽器）。
 
