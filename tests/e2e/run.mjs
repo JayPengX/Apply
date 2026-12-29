@@ -819,7 +819,8 @@ scenario('考古題', async ok => {
 // Jay 12-08: "Remove copy for AI, if someone has an orbit account with AI access just port the AI in … make AI useful".
 // A stand-in for the Pass's frame (Orbit-Core site/connect/: orbitBridge.ai asks the family's AI door).
 scenario('Orbit AI: 非選擇題 marked, 升學顧問 answers, nothing copied out', async ok => {
-  const ctx = await browser.newContext(devices['iPhone 13']);
+  // (no service worker here: its script is fetched past the page's routes, and nothing listens at this host; online.mjs tests it on a real server)
+  const ctx = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
   const host = 'http://localhost:4173';
   const STAND_IN = `<!doctype html><script>
     const tool = parent.orbitSide;
