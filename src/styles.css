@@ -292,6 +292,9 @@ body.xfocus :is(.appbar, .bottomnav) { display: none; }
 .fhead h1 { font-size: 26px; line-height: 32px; }
 .fhead p { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; font-size: 14px; color: var(--text-2); }
 .fhead .tierbar { grid-column: 1 / -1; height: 8px; }
+.sortbar { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 14px; color: var(--text-2); }
+.sortbar select { min-height: 44px; font-size: 16px; font-weight: 600; }
+.sortbar + .grp, .sortbar + .list, .quiet + .flds { margin-top: -8px; }
 .grp { min-width: 0; }
 .grp h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .grp > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }

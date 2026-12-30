@@ -227,6 +227,15 @@ scenario('one count everywhere, on both paths', async ok => {
     // a row's three numbers agree: 你 less 去年 is what it says, never under last year's line in 有把握
     const rows = await page.locator('[data-grp="good"] .row').evaluateAll(rs => rs.map(r => { const n = [...r.querySelectorAll('.w-n .num')].map(x => Number(x.textContent.replace(/[^\d.]/g, ''))), d = r.querySelector('.r-why .delta'); return d && !/每科/.test(d.textContent) ? [n[1] - n[0], d.textContent] : null; }).filter(Boolean));
     ok(path === 'uac' || (rows.length > 5 && rows.every(([n, t]) => n >= 0 && (n ? t === '+' + n : t === '剛好'))), `${path}: what a row says is 你 less 去年 (${rows.length})`);
+    // the order is said, and can be picked: every choice really orders the list
+    const facts = re => page.locator('[data-grp="good"] .row .r-f').evaluateAll((xs, src) => xs.map(x => { const m = new RegExp(src).exec(x.textContent.replace(/\s+/g, ' ')); return m ? m.slice(1).reduce((n, v) => n * 100 + Number(v), 0) : null; }), re.source);
+    const inOrder = (xs, dir) => { const v = xs.filter(x => x != null); return v.length > 5 && v.every((x, i) => !i || (x - v[i - 1]) * dir >= 0); };
+    for (const [key, re, dir] of [['quota', /名額 (\d+)/, -1], ['easy', /門檻前 ([\d.]+)%/, -1], ...(path === 'uac' ? [] : [['date', /甄試 (\d+)\/(\d+)/, 1], ['sat', /學測 (\d+)%/, -1]]), ['hard', /門檻前 ([\d.]+)%/, 1]]) {
+      await page.selectOption('#sort', key);
+      const xs = await facts(re);
+      ok(inOrder(xs, dir) && (await num('[data-grp="good"] h2 .num')) === hero, `${path}: sorted by ${key} (${xs.slice(0, 5)})`);
+    }
+    ok(await page.evaluate(p => !!document.querySelector('#sort option[value="date"]') === (p !== 'uac'), path), `${path}: 甄試 order only where there is a 甄試`);
     await page.click('[data-see="hard"]');
     ok(await page.waitForSelector('details[data-grp="hard"][open] .row').then(() => true, () => false), `${path}: 很難 on the hero opens them`);
     // 學校: every school's own 系, and the counts still add up

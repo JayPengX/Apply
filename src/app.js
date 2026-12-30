@@ -152,6 +152,8 @@ loadAppData().then(D => {
   // Three places: 校系 (where can I go), 志願 (my six), 練習 (what to study). Scores and the menu sit in the top corners.
   const NAV = [['explore', '校系', 'search'], ['plan', '志願', 'plan'], ['exam', '練習', 'pencil']];
   // pages opened from a place (or from a corner, which belongs to none)
+  // how a list of 系 is ordered inside each group: [key, words, only 個人申請 has it, needs scores]
+  const SORTS = [['hard', '難進的在前'], ['easy', '好進的在前'], ['safe', '最穩的在前', false, true], ['date', '甄試早的在前', true], ['quota', '名額多的在前'], ['sat', '學測佔比高的在前', true], ['satLow', '學測佔比低的在前', true], ['code', '同一所學校排一起']];
   const PARENT = { path: 'explore', prep: 'plan', boost: 'exam', scores: '', trend: '', guide: '' };
   const TABS = [...NAV.map(x => x[0]), ...Object.keys(PARENT)];
   const HASH_TAB = { ...Object.fromEntries(TABS.map(t => ['#' + t, t])), '#me': 'scores', '#mock': 'scores', '#practice': 'exam' };
@@ -256,7 +258,7 @@ loadAppData().then(D => {
     stdYear: '115',
     stdCustom: copyStd(D.std['115']),
     // path: which of 個人申請 (app) and 分發入學 (uac) the whole app is about
-    f: { regions: [], own: 'all', cats: DEFAULT_CATS.slice(), st2: [], sat: 'all', skip: [], combos: [], untaken: false, path: 'app' },
+    f: { regions: [], own: 'all', cats: DEFAULT_CATS.slice(), st2: [], sat: 'all', skip: [], combos: [], untaken: false, sort: 'hard', path: 'app' },
     fav: [], plan: [], mocks: [], mockV: 4, theme: '',
     // which scores every 落點 is judged on: 'test' = 學測級分 you typed (or a target), else a saved 模考's id
     src: 'test',
@@ -357,6 +359,7 @@ loadAppData().then(D => {
     f.combos = arr(f.combos, k => typeof k === 'string' && COMBO_KEYS.has(k));
     if (!['all', 'pub', 'pri'].includes(f.own)) f.own = 'all';
     if (f.path !== 'uac') f.path = 'app';
+    if (!SORTS.some(x => x[0] === f.sort)) f.sort = 'hard';
     out.fav = [...new Set(arr(s.fav, c => BY_CODE[c]))];
     out.mocks = arr(s.mocks, m => m && typeof m === 'object').map(m => ({
       id: typeof m.id === 'string' ? m.id.slice(0, 20) : Math.random().toString(36).slice(2, 10),
@@ -1337,12 +1340,12 @@ loadAppData().then(D => {
     return `<span class="w-n">${d.isU ? '' : `<b>${esc(partsLabel(g.s.parts))}</b>`}<span>去年 <b class="num">${cut}</b></span><span>你 <b class="num">${me}</b><span class="delta ${{ good: 'up', near: 'eq', hard: 'down' }[L.bucketOf(e.tier)]}">${d.isU && g.n ? '每科 ' : ''}${n}</span></span></span>`;
   }
   /** The facts people choose by: when the 甄試 is, where, how many places, what 二階 weighs. */
-  function factsHTML(d) {
+  function factsHTML(d, list) {
     const parts = d.isU ? [] : L.stage2(d), sat = parts.find(x => x.kind === 'sat'), big = parts.filter(x => x.kind !== 'sat').sort((a, b) => b.p - a.p)[0];
     const mix = [parts.length ? (sat ? `學測 ${sat.p}%` : '不計學測') : '', big ? `${shortItem(big.n)} ${big.p}%` : ''].filter(Boolean).join('・');
     const use = d.isU ? d.use.map(u => `${uAbbr(u.k)}${u.w !== 1 ? '×' + u.w : ''}`).join(' ') : '';
-    const xs = [d.isU ? null : ['cal', daysText(d).replace(/\([一二三四五六日]\)/g, '').replace('不用到校甄試', '不用甄試')], ['pin', d.city], d.q != null ? ['users', `名額 ${d.q}`] : null, mix || use ? ['doc', mix || use] : null].filter(x => x && x[1]);
-    return `<span class="r-f">${xs.map(([ic, t]) => `<span>${icon(ic, 'xs')}${esc(t)}</span>`).join('')}</span>`;
+    const xs = [d.isU ? null : ['cal', daysText(d).replace(/\([一二三四五六日]\)/g, '').replace('不用到校甄試', '不用甄試')], ['pin', d.city], d.q != null ? ['users', `名額 ${d.q}`] : null, mix || use ? ['doc', mix || use] : null, list && /^(hard|easy)$/.test(sortKey()) && xTop(d) != null ? ['', `門檻${fmtTop(xTop(d))}`] : null].filter(x => x && x[1]);
+    return `<span class="r-f">${xs.map(([ic, t]) => `<span>${ic ? icon(ic, 'xs') : ''}${esc(t)}</span>`).join('')}</span>`;
   }
   /** ＋: into 候選 (a check once it is there). */
   function addBtn(code, name) {
@@ -1352,17 +1355,35 @@ loadAppData().then(D => {
   /** What leads a 系: its school's tile, or its 學群's in a list that is all one school. */
   const leadHTML = d => { if (!openSchool()) return schBadge(d); const g = lookOf((d.g || [])[0]); return `<span class="tile" style="${hue(g)}">${glyph(g)}</span>`; };
   /** A 系's words: school, name, why (bubbles and last year's numbers), and the facts under them. */
-  const deptHTML = (d, over) => { const e = d.isU ? UEV.get(d.c) : EV.get(d.c); return `<span class="r-t"><span class="sch">${esc(over || sch(d))}</span><span class="dn">${nameHTML(d.n)}</span><span class="r-why">${e ? dotsHTML(e.tier) : ''}${whyHTML(d)}</span>${factsHTML(d)}</span>`; };
+  const deptHTML = (d, over, list) => { const e = d.isU ? UEV.get(d.c) : EV.get(d.c); return `<span class="r-t"><span class="sch">${esc(over || sch(d))}</span><span class="dn">${nameHTML(d.n)}</span><span class="r-why">${e ? dotsHTML(e.tier) : ''}${whyHTML(d)}</span>${factsHTML(d, list)}</span>`; };
   /** One 系 as a row. (分發 rows act on the 申請 系 they belong to.) */
   function rowHTML(d) {
     const code = d.isU ? d.twin : d.c;
-    return `<li class="row" data-code="${d.c}"><button class="r-main" type="button" ${d.isU ? `data-uopen="${d.c}"` : `data-open="${d.c}"`}>${leadHTML(d)}${deptHTML(d, openSchool() && d.g.join('・'))}</button>${code ? addBtn(code, sch(d) + ' ' + d.n) : ''}</li>`;
+    return `<li class="row" data-code="${d.c}"><button class="r-main" type="button" ${d.isU ? `data-uopen="${d.c}"` : `data-open="${d.c}"`}>${leadHTML(d)}${deptHTML(d, openSchool() && d.g.join('・'), true)}</button>${code ? addBtn(code, sch(d) + ' ' + d.n) : ''}</li>`;
   }
-  /** A search's name matches first, then the hardest to get into. */
+  const sortsNow = () => SORTS.filter(x => !(x[2] && isUac()) && !(x[3] && !hasScores()));
+  /** The order picked (難進的在前 where this path or these scores can't have it). */
+  const sortKey = () => (sortsNow().some(x => x[0] === st.f.sort) ? st.f.sort : 'hard');
+  /** Above every list of 系: how it is ordered, and the picker for it. */
+  const sortBar = n => (n > 1 ? `<label class="sortbar"><span>${hasScores() ? '有把握的先，再' : '排序'}</span><span class="selectbox"><select id="sort">${sortsNow().map(([k, t]) => `<option value="${k}" ${k === sortKey() ? 'selected' : ''}>${t}</option>`).join('')}</select>${icon('chevD', 'sm')}</span></label>` : '');
+  /** A search's name matches first, then the order picked. */
   function ordered(list) {
     const N = new Map(qTerms.length ? list.map(d => { const h = normQ(`${sch(d)} ${schShort(d)} ${d.n} ${d.c} ${d.g.join(' ')}`); return [d, qTerms.every(t => termHit(t, d, h)) ? 0 : 1]; }) : []);
-    const nm = d => N.get(d) || 0, blocked = d => (xTier(d) === '不符' ? 1 : 0);
-    return list.slice().sort((a, b) => nm(a) - nm(b) || blocked(a) - blocked(b) || hardFirst(a, b) || (a.c < b.c ? -1 : 1));
+    const nm = d => N.get(d) || 0, k = sortKey();
+    const day = d => (d.idays && d.idays.length ? d.idays.slice().sort()[0] : '99'), tier = new Map(list.map(d => [d, L.TIERS.indexOf(xTier(d))]));
+    // no 115 門檻, no 甄試 and no 名額 go last; a 系 whose 檢定 you miss goes after the ones you could still reach
+    const blocked = (a, b) => (xTier(a) === '不符' ? 1 : 0) - (xTier(b) === '不符' ? 1 : 0);
+    const by = {
+      hard: (a, b) => blocked(a, b) || hardFirst(a, b),
+      easy: (a, b) => blocked(a, b) || (xTop(b) ?? -1) - (xTop(a) ?? -1),
+      safe: (a, b) => tier.get(a) - tier.get(b) || hardFirst(a, b),
+      date: (a, b) => (day(a) < day(b) ? -1 : day(a) > day(b) ? 1 : hardFirst(a, b)),
+      quota: (a, b) => (b.q ?? -1) - (a.q ?? -1) || hardFirst(a, b),
+      sat: (a, b) => (b.sp ?? -1) - (a.sp ?? -1) || hardFirst(a, b),
+      satLow: (a, b) => (a.sp || 0) - (b.sp || 0) || hardFirst(a, b),
+      code: () => 0,
+    }[k];
+    return list.slice().sort((a, b) => nm(a) - nm(b) || by(a, b) || (a.c < b.c ? -1 : 1));
   }
   const rowsHTML = (list, key) => {
     const n = ui.shown[key] || PAGE;
@@ -1408,7 +1429,7 @@ loadAppData().then(D => {
     renderActive();
     keepFocus($('#explore'), () => {
       $('#xHead').innerHTML = q ? '<h1 class="sr">搜尋校系</h1>' : field ? fieldHeadHTML(list, base) : answerHTML(base);
-      $('#xBody').innerHTML = list ? (q ? `<p class="quiet">${fmtN(list.length)} 個系</p>` : all ? bySegHTML() : '') + groupsHTML(list) + leftOutHTML(hit) : bySegHTML() + (ui.by === 's' ? schoolsHTML(base) : fieldsHTML(base));
+      $('#xBody').innerHTML = list ? (q ? `<p class="quiet">${fmtN(list.length)} 個系</p>` : all ? bySegHTML() : '') + sortBar(list.length) + groupsHTML(list) + leftOutHTML(hit) : bySegHTML() + (ui.by === 's' ? '<p class="quiet">難進的學校在前</p>' + schoolsHTML(base) : (hasScores() ? '<p class="quiet">適合你成績的在前</p>' : '') + fieldsHTML(base));
     });
   }
   // ------------------------------------------------------------------ filters: one sheet
@@ -3128,7 +3149,7 @@ loadAppData().then(D => {
     xquick: b => { setTab('exam'); EX.quickStart(b.dataset.subj); },
     showCats: () => { ui.fMore = true; ACTIONS.openFilters(); const el = $('#catsBox'); el.scrollIntoView({ block: 'center' }); const c = el.querySelector('.chip'); if (c) c.focus({ preventScroll: true }); },
     clearScores: () => { st.scores = DEFAULT().scores; ui.shown = {}; render(); toast('已清除學測級分'); },
-    resetFilters: () => { st.f = { ...DEFAULT().f, path: st.f.path }; ui.shown = {}; render(); },
+    resetFilters: () => { st.f = { ...DEFAULT().f, path: st.f.path, sort: st.f.sort }; ui.shown = {}; render(); },
     resetCats: () => { st.f.cats = DEFAULT_CATS.slice(); ui.shown = {}; render(); },
     openFilters: () => { renderFilterPanel(); openDialog('#sheet'); $('#sheetBody').scrollTop = 0; },
     astReset: () => { st.ast = null; render(); },
@@ -3315,6 +3336,7 @@ loadAppData().then(D => {
       if (t.id === 'mfDate' && ui.mf) { ui.mf.d = t.value; return; }
       if (t.id === 'mfName' && ui.mf) { ui.mf.n = t.value; return; }
       if (t.dataset.mf === '聽' && ui.mf) { ui.mf.聽 = t.value; t.closest('.mf-s').classList.toggle('set', !!t.value); return; }
+      if (t.id === 'sort') { st.f.sort = t.value; ui.shown = {}; render(); return; }
       if (t.id === 'stdYear') { st.stdYear = t.value; render(); return; }
       if (t.dataset.astv) {
         const n = Math.round(Number(t.value));
