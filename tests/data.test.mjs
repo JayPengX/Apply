@@ -232,3 +232,17 @@ test('116 vs 115 spot checks (校系分則 and 115 篩選標準一覽表)', () =
     assert.ok(!L.align116(d).stages.some(s => s.kind === 'none' && s.parts.length > 1), `${d.c}: 115 組合 subjects unknown`);
   }
 });
+
+test('every group for students in hardship is marked 扶弱, so nobody else is shown it by default', () => {
+  const marked = d => d.cats.includes('扶弱'), official = new Set(require('../data/official/cac116_vulnerable.json').codes);
+  // on the 甄選會 扶弱 list, and named as a group of its own, not as a 系
+  const groups = D.depts.filter(d => official.has(d.c) && !/系|學程|學士班/.test(d.n.replace(/[(（].*$/, '')));
+  assert.ok(groups.length > 50);
+  assert.deepEqual(groups.filter(d => !marked(d)).map(d => `${d.c} ${d.n}`), []);
+  // or its own rules say it is for them
+  const only = /本(招生)?組(限|僅限|限定|招收符合|優先錄取|歡迎)[^。]{0,8}(經濟|低收)|未具有?經濟弱勢/;
+  assert.deepEqual(D.depts.filter(d => only.test([d.notes, d.rn, d.iv].join(' ')) && !marked(d)).map(d => `${d.c} ${d.n}`), []);
+  // a 系 that only keeps a place or two for them stays an ordinary 系
+  assert.deepEqual(D.depts.filter(d => marked(d) && !official.has(d.c)).map(d => `${d.c} ${d.n}`), []);
+  assert.ok(D.depts.filter(d => official.has(d.c) && !marked(d)).length > 500);
+});

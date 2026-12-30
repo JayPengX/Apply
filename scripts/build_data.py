@@ -98,7 +98,9 @@ CAMPUS = [("臺北校區", "臺北市"), ("台北校區", "臺北市"), ("桃園
 
 SPECIAL = [  # (category, regex on dept name)
     ("青儲", r"青年儲蓄帳戶"),
-    ("扶弱", r"希望組|晨光招生|向日葵|薪火招生|興翼招生|成星招生|政星招生|飛鳶組|展翼組|薪傳組|韶光組"),
+    # groups for students in hardship: they ask for proof, or say anyone else should think twice (tests/data checks none is missed)
+    ("扶弱", r"希望組|晨光招生|向日葵|薪火招生|興翼招生|成星招生|政星招生|飛鳶組|展翼組|薪傳組|韶光組"
+             r"|旭日招生|屯蒙-|揚鷹招生|西灣南星|柳川招生|嘉星招生|翔飛[A-Z]組|展翅[A-Z]組"),
     ("公費", r"公費"),
 ]
 
