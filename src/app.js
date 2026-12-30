@@ -1054,68 +1054,56 @@ loadAppData().then(D => {
         : noteHTML('warn', `這次沒有五標：檢定只能拿模考級分比${esc(stdName())}，篩選也只能直接用模考級分，落點不準。按「修改」照成績單填這次的五標。`)}
     </section>`;
   }
+  const VERDICT_SHORT = { uac: '分科比較有利', app: '申請比較有利', even: '兩條路差不多', if: '先把申請準備好', bad: '兩條路都很難' };
   /**
-   * Why 申請 and 分發 disagree for these scores: what blocks each path, and what reaching the next 標 (or losing one
-   * 級分) in each subject does to each. 申請's 檢定 are cliffs at a 標, so the next 標 is where the two paths move apart
-   * or come together; 分發 adds weighted subjects up, so one subject moves it smoothly.
+   * Why 申請 and 分發 disagree for these scores: how many 系 each path gains at a subject's next 標, or loses with 1 級分 less
+   * (one switch, one scale), then how each path counts and the 標 you took and missed. 申請's 檢定 are cliffs at a 標, so the next
+   * 標 is where the two move apart; 分發 adds weighted subjects up, so one subject moves it smoothly.
    */
   function pathWhyHTML(scope, us) {
     const c = cur(), R0 = c.thS, T = c.mock ? c.std : STD();
-    const count = (m, k) => { m[k] = (m[k] || 0) + 1; };
-    const aBlock = {}, uBlock = {};
-    for (const d of scope) {
-      const e = EV.get(d.c);
-      if (!e || e.tier !== '不符') continue;
-      if (!e.th.ok) thFailParts(e.th).forEach(x => count(aBlock, x.what + ' 檢定'));
-      else count(aBlock, '沒考要篩選的科目');
-    }
-    for (const u of us) {
-      const e = UEV.get(u.c);
-      if (!e || e.tier !== '不符') continue;
-      e.thFail.forEach(alts => count(uBlock, alts.map(a => (a.k === '聽' ? '英聽' : subj(a.k) + ' ') + a.t).join(' 或 ') + ' 檢定'));
-      e.missing.forEach(k => count(uBlock, '沒考' + uName(k)));
-    }
-    const top = m => Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 3);
-    const blockList = (m, none) => { const t = top(m); return t.length ? t.map(([k, n]) => `<li><span>${esc(k)}</span><b class="num">${fmtN(n)}</b></li>`).join('') : `<li class="muted">${none}</li>`; };
     // the two paths for other scores (on the scale you see: a 模考's own 級分 and 五標)
     const at = R => {
       const x = atRaw(c, R), o = { ...optsFor(c), thS: x.thS }, M = L.scores60(x.S, astPlan(), UT);
       const tA = new Map(scope.map(d => [d.c, L.evaluate(d, x.S, o).tier])), tU = new Map(us.map(u => [u.c, L.evaluateUac(u, M, x.thS, c.std).tier]));
       const p = pathCompare(scope, us, d => tA.get(d.c), u => tU.get(u.c), k => { const Mk = L.lower60(M, k); return u => L.evaluateUac(u, Mk, x.thS, c.std).tier; });
-      return { a: p.app.length, u: p.uac.length, v: pathVerdict(p)[0] };
+      return { a: p.app.length, u: p.uac.length, v: pathVerdict(p)[1] };
     };
-    const p0 = pathCompare(scope, us), now = { a: p0.app.length, u: p0.uac.length, v: pathVerdict(p0)[0] };
-    const rows = SCORE_KEYS.filter(k => L.val(R0, k) != null).map(k => {
-      const v = L.val(R0, k), lvs = T && T[k] ? L.LEVELS.slice().reverse().map(l => [l, T[k][l]]) : [];
-      // the next 標 up, and every 標 on the way to 均標 (the usual 檢定 line)
-      const ahead = lvs.filter(([, g]) => g > v && g <= 15), mid = ahead.findIndex(([l]) => l === '均標');
-      const ups = ahead.slice(0, Math.max(1, mid + 1)).map(([l, g]) => ({ ...at({ ...R0, [k]: String(g) }), lv: l, to: g }));
-      const dn = v > 1 ? at({ ...R0, [k]: String(v - 1) }) : null;
-      return { k, v, lv: levelIn(T, k, v), dn, up: ups[0] || null, ups };
-    });
-    const d = (x, key) => x[key] - now[key];
-    const sgn = n => (n > 0 ? `<span class="delta up">+${n}</span>` : n < 0 ? `<span class="delta down">${n}</span>` : '<span class="muted">0</span>');
-    // the lead: a subject whose next 標 changes which path suits you (fewest 級分 first), else the biggest gap between the paths
-    const cands = rows.flatMap(r => r.ups.map(x => ({ r, x, need: x.to - r.v, gap: Math.abs(d(x, 'a') - d(x, 'u')) })));
-    const flips = cands.filter(o => o.x.v !== now.v).sort((p, q) => p.need - q.need || q.gap - p.gap);
-    const best = flips[0] || cands.sort((p, q) => q.gap - p.gap)[0];
-    const big = best && best.r;
-    let lead = '';
-    if (best && (flips.length || best.gap >= 10)) {
-      big.up = best.x;
-      const a = d(big.up, 'a'), u = d(big.up, 'u'), need = best.need;
-      lead = `<p class="pw-lead"><b>${subj(big.k)}</b>差 ${need} 級分到${c.mock ? '這次的' : ''}${big.up.lv}（${big.up.to} 級分）：申請${GOOD}${a >= 0 ? '多' : '少'} <b>${Math.abs(a)}</b> 個、分發${u >= 0 ? '多' : '少'} <b>${Math.abs(u)}</b> 個。${big.up.v !== now.v ? `結論會從「${esc(now.v)}」變成「${esc(big.up.v)}」。` : ''}${Math.abs(a) > Math.abs(u) * 1.5 ? `很多申請的系用${subj(big.k)}${big.up.lv}當檢定，沒到就整個系過不了；分發看加權總分，同樣多 ${need} 級分只是總分多一點。` : Math.abs(u) > Math.abs(a) * 1.5 ? '這一科在分發的權重比較重（也影響你的分科估計），對分發影響比較大。' : ''}</p>`;
-    } else lead = '<p class="pw-lead">沒有哪一科差一點點就讓兩條路差很多：兩條路的差別主要來自整體分數和你選的分科。</p>';
-    return `<div class="pw">${lead}
-      <div class="pw-b"><div><h4>申請：擋住最多系的</h4><ul class="pw-l">${blockList(aBlock, '沒有被檢定擋住的系')}</ul></div>
-      <div><h4>分發：擋住最多系組的</h4><ul class="pw-l">${blockList(uBlock, '沒有被檢定擋住的系組')}</ul></div></div>
-      <h4>每科到下一標、或少 1 級分，${GOOD}的數目怎麼變</h4>
-      <div class="tablewrap"><table class="pw-t"><thead><tr><th scope="col">科目</th><th scope="col">往上到這一標<small>申請／分發</small></th><th scope="col">少 1 級分<small>申請／分發</small></th></tr></thead><tbody>
-      ${rows.map(r => `<tr${r === big && lead.includes(subj(r.k)) ? ' class="hl"' : ''}><th scope="row">${subj(r.k)}<small>${r.v}${r.lv ? '・' + (LV_SHORT[r.lv] || '未達') : ''}</small></th><td>${r.up ? `<small>${r.up.lv} ${r.up.to}</small>${sgn(d(r.up, 'a'))} ／ ${sgn(d(r.up, 'u'))}${r.up.v !== now.v ? '<small class="flip">結論會變</small>' : ''}` : '<span class="muted">已頂標</span>'}</td><td>${r.dn ? `${sgn(d(r.dn, 'a'))} ／ ${sgn(d(r.dn, 'u'))}${r.dn.v !== now.v ? '<small class="flip">結論會變</small>' : ''}` : '—'}</td></tr>`).join('')}</tbody></table></div>
-      <ul class="pc-why"><li><b>申請一階</b>：檢定＋倍率篩選，檢定是「到某一標」的門檻，差 1 級分就整個系過不了，所以剛好跨過一標時落點會大跳。</li>
-        <li><b>分發</b>：學測和分科照權重加總，一科低可以用別科補；有設學測檢定的系組比申請少。</li>
-        <li>分發還要看分科（7 月考），你選的估計或自己填的分數也會影響。</li></ul>
-      <p class="hint">${c.mock ? `用${esc(c.name)}的級分和五標算。` : `標用${esc(stdName())}。`}只算目前篩選裡的校系。</p></div>`;
+    const p0 = pathCompare(scope, us), now = { a: p0.app.length, u: p0.uac.length, v: pathVerdict(p0)[1] };
+    const step = (k, v, to, lv) => { const x = at({ ...R0, [k]: String(to) }); return { k, v, to, lv, a: x.a - now.a, u: x.u - now.u, flip: x.v !== now.v ? x.v : '' }; };
+    const mine = SCORE_KEYS.map(k => [k, L.val(R0, k)]).filter(x => x[1] != null), size = r => Math.max(Math.abs(r.a), Math.abs(r.u)), bySize = (x, y) => size(y) - size(x);
+    const nextOf = (k, v) => (T && T[k] ? L.LEVELS.slice().reverse().map(l => [l, T[k][l]]).find(([, g]) => g > v && g <= 15) : null);
+    const ups = mine.filter(([k, v]) => nextOf(k, v)).map(([k, v]) => { const [lv, g] = nextOf(k, v); return step(k, v, g, lv); }).sort(bySize);
+    const downs = mine.filter(([, v]) => v > 1).map(([k, v]) => step(k, v, v - 1, '')).sort(bySize);
+    const topped = mine.filter(([k, v]) => T && T[k] && !nextOf(k, v)).map(x => subj(x[0]));
+    const way = !ups.length ? 'dn' : ui.pwWay || 'up', rows = way === 'up' ? ups : downs, max = Math.max(1, ...ups.map(size), ...downs.map(size));
+    const sgn = n => (n > 0 ? `+${fmtN(n)}` : n < 0 ? `−${fmtN(-n)}` : '0');
+    const bar = (cls, name, n) => `<div class="pw-bar ${cls}" style="--w:${(Math.abs(n) / max).toFixed(3)}"><span>${name}</span><i></i><b class="num">${sgn(n)}</b></div>`;
+    const big = rows[0], much = n => `${n < 0 ? '少' : '多'} ${fmtN(Math.abs(n))} 個`;
+    const lead = !big || !size(big) ? '分數差一點，兩條路都不會差太多。'
+      : `<b>${subj(big.k)}</b>影響最大：${way === 'up' ? `再 ${big.to - big.v} 級分到${big.lv}` : '少 1 級分'}，${GOOD}的系申請${much(big.a)}、分發${much(big.u)}。`;
+    // what stops you: the 標 of subjects you took; the rest only as a number
+    const block = { a: {}, u: {} }, untaken = { a: 0, u: 0 }, count = (m, k) => { m[k] = (m[k] || 0) + 1; };
+    for (const d of scope) {
+      const e = EV.get(d.c);
+      if (!e || e.tier !== '不符') continue;
+      const parts = e.th.ok ? [] : thFailParts(e.th);
+      if (!parts.length || parts.some(x => /沒考/.test(x.mine))) untaken.a++; else parts.forEach(x => count(block.a, x.what));
+    }
+    for (const u of us) {
+      const e = UEV.get(u.c);
+      if (!e || e.tier !== '不符') continue;
+      const took = e.thFail.map(alts => alts.filter(a => (a.k === '聽' ? R0.聽 : L.val(R0, a.k) != null)));
+      if (e.missing.length || took.some(x => !x.length)) untaken.u++; else took.forEach(x => count(block.u, x.map(a => `${a.k === '聽' ? '英聽' : subj(a.k)} ${a.t}`).join(' 或 ')));
+    }
+    const stops = m => { const t = Object.entries(m).sort((x, y) => y[1] - x[1]).slice(0, 3); return t.length ? `<p class="pw-s">最常卡在${t.map(([k, n]) => `<span class="nw">${esc(k.replace(/ (?=.標)/g, ''))}（<b class="num">${fmtN(n)}</b> 個）</span>`).join('、')}</p>` : '<p class="pw-s">你考的科目沒有被檢定擋住。</p>'; };
+    return `<div class="pw"><p class="pw-lead">${lead}</p>
+      ${ups.length ? `<div class="segctl pw-way" role="group" aria-label="分數怎麼變">${[['up', '到下一標'], ['dn', '少 1 級分']].map(([k, l]) => `<button type="button" data-pway="${k}" aria-pressed="${way === k}">${l}</button>`).join('')}</div>` : ''}
+      <ul class="pw-rows" aria-label="${GOOD}的系會多或少幾個">${rows.map(r => `<li style="${hue(SUBJ_LOOK[r.k])}"><span class="tile">${glyph(SUBJ_LOOK[r.k])}</span><div class="pw-k"><b>${subj(r.k)}</b><small class="num">${r.v} → ${r.to}${r.lv ? `・${r.lv}` : ''}</small></div><div class="pw-bars">${bar('a', '申請', r.a)}${bar('u', '分發', r.u)}${r.flip ? `<p class="pw-flip">結論會變成「${VERDICT_SHORT[r.flip]}」</p>` : ''}</div></li>`).join('')}</ul>
+      ${way === 'up' && topped.length ? `<p class="quiet">${topped.join('、')}已經到頂標。</p>` : ''}
+      <div class="pw-how"><div class="a"><h4>申請：每個檢定都要過</h4><p>差 1 級分到某一標，整個系就過不了。</p>${stops(block.a)}</div>
+      <div class="u"><h4>分發：看加權總分</h4><p>弱的科可以用強的科補，檢定也比較少。</p>${stops(block.u)}</div></div>
+      <p class="hint">${untaken.a || untaken.u ? `另外 ${fmtN(untaken.a)} 個申請的系、${fmtN(untaken.u)} 個分發系組要考你沒考的科目。` : ''}${c.mock ? `用${esc(c.name)}的級分和五標算` : `標用 ${esc(stdName())}`}，只算目前篩選裡的校系。</p></div>`;
   }
   /** 哪條路適合我？: 申請 and 分發 on these scores, side by side. Each number is what 校系 shows on that path. */
   function renderPath() {
@@ -3296,6 +3284,7 @@ loadAppData().then(D => {
       if (ds.school) { setTab('explore', false, '@' + ds.school); return; }
       if (ds.area != null) { ui.area = ds.area === ui.area ? '' : ds.area; render(); return; }
       if (ds.by) { setBy(ds.by); return; }
+      if (ds.pway) { ui.pwWay = ds.pway; render(); return; }
       if (ds.see) { ui.fold[ds.see] = true; setBy('a'); const g = $(`[data-grp="${ds.see}"]`); if (g) g.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
       if (ds.fav) { toggleFav(ds.fav); return; }
       if (ds.plan) { togglePlan(ds.plan); return; }

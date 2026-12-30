@@ -588,8 +588,13 @@ scenario('模考 and 分科', async ok => {
   ok(typed.fits && estimated.fits, 'the blue card is the path the verdict names');
   ok(!typed.slip && estimated.slip, 'estimated 分科: it says how far the estimate can miss; your own numbers: it does not');
   await page.click('#pathWhy summary');
-  await page.waitForSelector('#pathWhy .pw-t tbody tr');
-  ok((await page.locator('#pathWhy .pw-t tbody tr').count()) >= 2 && /申請：擋住/.test(await page.locator('#pathWhy').innerText()), 'why they differ: blockers and ±1 級分 per subject');
+  await page.waitForSelector('#pathWhy .pw-rows li');
+  const why = () => page.evaluate(() => ({ n: document.querySelectorAll('#pathWhy .pw-rows li').length, bars: [...document.querySelectorAll('#pathWhy .pw-bar b')].map(x => x.innerText), text: document.querySelector('#pathWhy').innerText }));
+  const w0 = await why();
+  await page.click('#pathWhy [data-pway="dn"]');
+  const w1 = await why();
+  ok(w0.n >= 1 && w1.n >= 2 && w0.bars.length === w0.n * 2 && w0.bars.every(x => !x.startsWith('−')) && w1.bars.every(x => !x.startsWith('+')), 'why they differ: each subject to its next 標, or 1 級分 less');
+  ok(!/沒考(數學甲|物理|化學)|自然 .標/.test(w0.text), 'only the 標 of subjects you took are listed');
   await page.click('#path [data-act="astEdit"]');
   await page.click('[data-astmode="歷:"]');
   ok((await page.evaluate(() => window.__app.evaluateUac('0001').tier)) === '不符', 'not taking 歷史 → 臺大中文 (uses 歷史) is out');

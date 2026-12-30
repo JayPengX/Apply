@@ -12,7 +12,7 @@
   --hl: #e4f45a; --hl-ink: #13233b;
   --v1: #1f9d55; --v3: #eda21b; --v4: #e0474b; --v6: #8b6fe3;
   --ok: #17733e; --ok-bg: #e0f3e7; --warn: #8a5000; --warn-bg: #fdf0d6; --bad: #b0282d; --bad-bg: #fbe6e6; --info: #2456b8; --info-bg: #e7eefb; --none: #5b3fb5; --none-bg: #efeafc;
-  --link: #2450b8; --focus: #2f6bd0; --k-rev: #7d8aa3; --k-exam: #c3cbd9; --series-1: #2b57c4;
+  --link: #2450b8; --focus: #2f6bd0; --k-rev: #7d8aa3; --k-exam: #c3cbd9; --series-1: #2b57c4; --p1: #2b57c4; --p2: #0e93a8;
   --q-ai: #5856d6; --q-ai-2: #8b7cf6; --q-ai-bg: #efeefe;
   --scrim: rgba(12, 16, 26, .5); --shadow-2: 0 18px 48px rgba(19, 35, 59, .18), 0 2px 8px rgba(19, 35, 59, .08);
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
@@ -25,7 +25,7 @@
   --lift: 38%; --hl: #d7ea4a;
   --v1: #34b56c; --v3: #f2b13c; --v4: #ef6a66; --v6: #a28bf0;
   --ok: #6fdba2; --ok-bg: #17331f; --warn: #f4c266; --warn-bg: #35290f; --bad: #f7a19b; --bad-bg: #3a1c1d; --info: #a5c0fb; --info-bg: #1d2a4a; --none: #c4b2f8; --none-bg: #251f3b;
-  --link: #a5c0fb; --focus: #7ea8f5; --k-rev: #8f98a8; --k-exam: #4b515d; --series-1: #6b95f0;
+  --link: #a5c0fb; --focus: #7ea8f5; --k-rev: #8f98a8; --k-exam: #4b515d; --series-1: #6b95f0; --p1: #5b86e8; --p2: #1f9e9a;
   --q-ai: #a5b4fc; --q-ai-2: #c4b5fd; --q-ai-bg: #20203a;
   --scrim: rgba(0, 0, 0, .62); --shadow-2: 0 18px 48px rgba(0, 0, 0, .6); color-scheme: dark; } }
 :root[data-theme="dark"] { --bg: #0c0d10; --surface: #16181c; --surface-2: #1f2126; --surface-3: #2a2d34; --line: #262930; --edge: 0 0 0 1px #202329; --line-2: #434955;
@@ -34,7 +34,7 @@
   --lift: 38%; --hl: #d7ea4a;
   --v1: #34b56c; --v3: #f2b13c; --v4: #ef6a66; --v6: #a28bf0;
   --ok: #6fdba2; --ok-bg: #17331f; --warn: #f4c266; --warn-bg: #35290f; --bad: #f7a19b; --bad-bg: #3a1c1d; --info: #a5c0fb; --info-bg: #1d2a4a; --none: #c4b2f8; --none-bg: #251f3b;
-  --link: #a5c0fb; --focus: #7ea8f5; --k-rev: #8f98a8; --k-exam: #4b515d; --series-1: #6b95f0;
+  --link: #a5c0fb; --focus: #7ea8f5; --k-rev: #8f98a8; --k-exam: #4b515d; --series-1: #6b95f0; --p1: #5b86e8; --p2: #1f9e9a;
   --q-ai: #a5b4fc; --q-ai-2: #c4b5fd; --q-ai-bg: #20203a;
   --scrim: rgba(0, 0, 0, .62); --shadow-2: 0 18px 48px rgba(0, 0, 0, .6); color-scheme: dark; }
 .t1 { --v: var(--v1); --vi: var(--ok); --vb: var(--ok-bg); }
@@ -932,22 +932,34 @@ details.fold>summary:hover { color: var(--text); }
 .sr-c.hi { background: color-mix(in srgb,var(--ok) 16%,var(--surface)); }
 .sr-c.hi small { color: var(--ok); font-weight: 700; }
 .sr-c.lo small { color: var(--text-3); }
-.pc-why { margin: 14px 0 0; padding-left: 1.2em; font-size: 14px; line-height: 1.7; color: var(--text-2); }
-.pc-why b { color: var(--text); }
-.pw-lead { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; line-height: 1.6; }
-.pw { display: grid; gap: 16px; }
+/* 為什麼兩條路不一樣: --p1 申請, --p2 分發 (checked apart, light and dark; every bar also says its name) */
+.pw { display: grid; gap: 20px; }
 .pw > * { margin: 0; }
-.pw h4 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
-.pw-b { display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: 10px 18px; }
-.pw-l { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--text-2); }
-.pw-l li { display: flex; justify-content: space-between; gap: 10px; }
-.pw-t { border-collapse: collapse; font-size: 14px; width: 100%; }
-.pw-t th, .pw-t td { padding: 8px 6px 8px 0; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
-.pw-t small { display: block; font-size: 12px; color: var(--text-3); font-weight: 500; }
-.pw-t .delta { padding-inline: 6px; }
-.pw-t td small { display: block; font-size: 12px; color: var(--text-3); }
-.pw-t td small.flip { color: var(--warn); font-weight: 600; }
-.pw-t th[scope="row"] small { display: block; margin: 0; }
+.pw-lead { font-size: 17px; line-height: 1.55; color: var(--text-2); }
+.pw-lead b { color: var(--text); font-weight: 600; }
+.pw-way { justify-self: start; }
+.pw-rows { list-style: none; padding: 0; display: grid; gap: 20px; }
+.pw-rows li { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 10px 12px; }
+.pw-k { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; }
+.pw-k b { font-size: 17px; font-weight: 600; }
+.pw-k small { font-size: 14px; color: var(--text-2); }
+.pw-bars { grid-column: 1 / -1; display: grid; gap: 6px; }
+.pw-bar { display: grid; grid-template-columns: 34px minmax(2px, calc((100% - 98px) * var(--w))) 44px; align-items: center; gap: 10px; font-size: 14px; color: var(--text-2); }
+.pw-bar i { display: block; height: 12px; border-radius: 0 4px 4px 0; background: var(--pc); }
+.pw-bar b { font-weight: 600; color: var(--text); font-size: 15px; }
+.pw .a { --pc: var(--p1); }
+.pw .u { --pc: var(--p2); }
+.pw-flip { font-size: 13px; font-weight: 600; color: var(--warn); padding-left: 44px; }
+.pw-how { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 20px 32px; padding-top: 20px; border-top: 1px solid var(--line); }
+.pw-how h4 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }
+.pw-how h4::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--pc); }
+.pw-how p { margin-top: 4px; font-size: 14px; color: var(--text-2); }
+.pw-how .pw-s b { color: var(--text); font-weight: 600; }
+@media (min-width: 720px) {
+  .pw-rows li { grid-template-columns: 40px 150px minmax(0, 1fr); }
+  .pw-k { flex-direction: column; }
+  .pw-bars { grid-column: auto; }
+}
 
 /* ---------------------------------------------------------------- 興趣測驗 */
 .quiz .sheet-b { display: flex; flex-direction: column; gap: 12px; padding-bottom: 24px; }
