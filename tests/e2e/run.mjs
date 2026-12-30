@@ -330,8 +330,17 @@ scenario('scores, filters, search', async ok => {
     ok(await page.waitForFunction(() => { const r = [...document.querySelectorAll('#xBody .row .sch')]; return r.length && r.every(x => x.textContent.trim() === '國立臺灣大學'); }, null, { timeout: 5000 }).then(() => true, () => false), `${q} finds only 國立臺灣大學`);
   }
   ok(await page.locator('#xBody [data-school]').count() === 1, 'a search for a school puts the school itself first');
+  // Jay 12-30: "clicking on the school in search result doesn't go to that school"
+  await page.fill('#q', '政治');
+  await page.waitForFunction(() => /政治大學/.test(document.querySelector('#xBody [data-school]')?.innerText || ''));
+  await page.click('#xBody [data-school]');
+  const atSchool = await page.waitForFunction(() => /政治大學/.test(document.querySelector('.fhead h1')?.innerText || '')).then(() => true, () => false);
+  ok(atSchool && await page.locator('#xSearch').isHidden(), 'a school in the search results opens its own page');
+  await page.click('[data-act="back"]:visible');
+  const again = await page.waitForFunction(() => document.querySelector('#q').value === '政治' && document.querySelector('#xBody [data-school]')).then(() => true, () => false);
+  ok(again, 'and back finds the search as it was');
   await page.fill('#q', '臺灣大學 法律');
-  await page.waitForFunction(() => /個系/.test(document.querySelector('#xBody .quiet')?.textContent || '') && /法律/.test(document.querySelector('#xBody .row .dn')?.textContent || ''));
+  await page.waitForFunction(() => /臺灣大學/.test(document.querySelector('#xBody .row .sch')?.textContent || '') && /個系/.test(document.querySelector('#xBody .quiet')?.textContent || '') && /法律/.test(document.querySelector('#xBody .row .dn')?.textContent || ''));
   const why = await page.locator('details[data-grp="hard"] .row').first().innerText();
   ok(why.includes('法律') && /檢定沒過：.*數學B差/.test(why), 'NTU law is stopped by the 數B 檢定: ' + why.replace(/\s+/g, ' '));
   for (const [q, want] of [['東吳法律', '東吳大學法律學系'], ['台大法律', '臺灣大學法律學系'], ['政大外交', '政治大學外交學系']]) {
@@ -572,6 +581,12 @@ scenario('模考 and 分科', async ok => {
   await page.evaluate(() => { location.hash = '#path'; });
   await page.waitForSelector('#path .lane');
   ok((await page.locator('#path .lane').count()) === 2 && (await page.locator('.path-v').innerText()).length > 4, '哪條路適合我: both paths and one verdict');
+  const pathSays = () => page.evaluate(() => { const v = document.querySelector('.path-v').innerText, heroes = [...document.querySelectorAll('#path .lane.hero h2')].map(x => x.innerText); return { slip: /分科是用學測排名估的/.test(document.querySelector('#path').innerText), fits: heroes.length === 1 && (heroes[0] === '分發入學') === /值得拚/.test(v) }; });
+  const typed = await pathSays();
+  const estimated = await page.evaluate(() => { const st = window.__app.st(); window.__ast = [st.ast, st.src]; st.ast = null; st.src = 'test'; window.__app.render(); }).then(pathSays);
+  await page.evaluate(() => { [window.__app.st().ast, window.__app.st().src] = window.__ast; window.__app.render(); });
+  ok(typed.fits && estimated.fits, 'the blue card is the path the verdict names');
+  ok(!typed.slip && estimated.slip, 'estimated 分科: it says how far the estimate can miss; your own numbers: it does not');
   await page.click('#pathWhy summary');
   await page.waitForSelector('#pathWhy .pw-t tbody tr');
   ok((await page.locator('#pathWhy .pw-t tbody tr').count()) >= 2 && /申請：擋住/.test(await page.locator('#pathWhy').innerText()), 'why they differ: blockers and ±1 級分 per subject');

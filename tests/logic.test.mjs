@@ -378,6 +378,23 @@ test('分科 estimate follows the 學測 rank and needs the subject it builds on
   assert.equal(L.estimateAst('數乙', S({ 數B: '10', 數A: '3' }), UT).from, '數B', '數乙 prefers 數B');
   assert.equal(L.estimateAst('歷', S({ 社: '12' }), UT).from, '社');
 });
+// Jay 12-30: "I am always getting a 分科 is a better route result": the 系 were ordered by the 申請 cut alone.
+test('申請 against 分發: neither path wins by the scale it is measured on', () => {
+  const by = Object.fromEntries(D.depts.map(d => [d.c, d])), tw = {};
+  for (const u of U.depts) if (by[u.twin]) (tw[u.twin] = tw[u.twin] || []).push(u);
+  const pairs = Object.keys(tw).map(c => { const a = L.cutTop(by[c], D.pct), u = tw[c].map(x => L.uacSelectivity(x, UT)).filter(x => x != null); return a == null || !u.length ? null : { c, a: 100 - a, u: Math.max(...u) }; }).filter(Boolean);
+  assert.ok(pairs.length > 1000);
+  const order = L.routeScale(pairs), swapped = L.routeScale(pairs.map(p => ({ c: p.c, a: p.u, u: p.a })));
+  for (const p of pairs) assert.ok(Math.abs(order.get(p.c) - swapped.get(p.c)) < 1e-9 && order.get(p.c) >= 0 && order.get(p.c) <= 100);
+  const some = pairs.map(p => p.c), A = some.filter((c, i) => i % 3), G = some.filter((c, i) => i % 2);
+  assert.ok(Math.abs(L.routeLead(A, G, order) + L.routeLead(G, A, order)) < 1e-9, 'the same lists the other way round give the opposite');
+  assert.equal(L.routeLead(A, A, order), 0);
+  assert.equal(L.routeLead([], G, order), 100);
+});
+test('lower60 lowers only the estimates', () => {
+  const M = L.lower60(L.scores60(S({ 英: '12', 社: '12' }), { 歷: '45', 地: 'e' }, UT), 6), was = L.scores60(S({ 英: '12', 社: '12' }), { 歷: '45', 地: 'e' }, UT);
+  assert.equal(M.歷.v, 45); assert.equal(M.英.v, was.英.v); assert.equal(M.地.v, was.地.v - 6);
+});
 test('scores60: typed 分科 is exact, estimates are marked', () => {
   const M = L.scores60(S({ 英: '12', 社: '12' }), { 歷: '45', 地: 'e' }, UT);
   assert.deepEqual(M.歷, { v: 45, lo: 45, hi: 45, kind: 'ast' });

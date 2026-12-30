@@ -1081,7 +1081,7 @@ loadAppData().then(D => {
     const at = R => {
       const x = atRaw(c, R), o = { ...optsFor(c), thS: x.thS }, M = L.scores60(x.S, astPlan(), UT);
       const tA = new Map(scope.map(d => [d.c, L.evaluate(d, x.S, o).tier])), tU = new Map(us.map(u => [u.c, L.evaluateUac(u, M, x.thS, c.std).tier]));
-      const p = pathCompare(scope, us, d => tA.get(d.c), u => tU.get(u.c));
+      const p = pathCompare(scope, us, d => tA.get(d.c), u => tU.get(u.c), k => { const Mk = L.lower60(M, k); return u => L.evaluateUac(u, Mk, x.thS, c.std).tier; });
       return { a: p.app.length, u: p.uac.length, v: pathVerdict(p)[0] };
     };
     const p0 = pathCompare(scope, us), now = { a: p0.app.length, u: p0.uac.length, v: pathVerdict(p0)[0] };
@@ -1122,16 +1122,16 @@ loadAppData().then(D => {
     const el = $('#path');
     const head = `${backHTML()}<header class="page-h"><div><h1>哪條路適合我？</h1></div></header>`;
     if (!hasScores()) { el.innerHTML = head + askScores; return; }
-    const scope = scopeDepts(), us = uScope(), p = pathCompare(scope, us), [verdict] = pathVerdict(p);
+    const scope = scopeDepts(), us = uScope(), p = pathCompare(scope, us), [verdict, side1] = pathVerdict(p);
     const nm = x => `${esc(schShort(x))} ${esc(x.n)}`;
-    const lead = hasAst() && p.uac.length > p.app.length ? 'uac' : 'app';
+    const lead = side1 === 'uac' ? 'uac' : 'app';
     const lane = (k, t, sub, list, f, best) => {
       const n = tally(list, f);
       return `<section class="lane ${k === lead ? 'hero' : 'sec'}"><h2>${t}</h2><p class="sub">${sub}</p><p class="lane-n"><b class="num">${fmtN(n.good)}</b> 個有把握</p>${barHTML(n, t)}${best.length ? `<p class="lane-b">最難進的：${best.map(nm).join('、')}</p>` : ''}<button class="btn" type="button" data-path="${k}" data-go="explore">看這些系</button></section>`;
     };
     keepFocus(el, () => {
-      el.innerHTML = `${head}<p class="path-v">${esc(verdict)}</p>${scopeLabel() ? `<p class="quiet">只算：${esc(scopeLabel())}</p>` : ''}
-      <div class="lanes">${lane('app', '個人申請', '學測過一階，再看審查和面試。3 月底知道一階。', scope, tierOf, p.aBest)}${hasAst() ? lane('uac', '分發入學', '學測＋分科加權，不用面試。7/10 考、8/13 放榜。', us, uTier, p.uBest)
+      el.innerHTML = `${head}<p class="path-v">${esc(verdict)}</p>${pathSlipHTML(p)}${scopeLabel() ? `<p class="quiet">只算：${esc(scopeLabel())}</p>` : ''}
+      <div class="lanes">${lane('app', '個人申請', '這裡算的是過一階，後面還有審查和面試。3 月底知道一階。', scope, tierOf, p.aBest)}${hasAst() ? lane('uac', '分發入學', '學測＋分科加權，不用面試。7/10 考、8/13 放榜。', us, uTier, p.uBest)
         : `<section class="sec lane"><h2>分發入學</h2><p class="sub">學測＋分科加權，不用面試。</p><button class="btn primary" type="button" data-act="astEdit">選要考的分科</button></section>`}</div>
       ${hasAst() ? `<p class="quiet">只有申請有把握的 ${fmtN(p.aOnly.length)} 個系，只有分發有把握的 ${fmtN(p.uOnly.length)} 個系組。分科用${st.ast ? '你選的科目' : '學測估計'}算。<button class="textbtn" type="button" data-act="astEdit">改分科</button></p>
       <details class="dfold" id="pathWhy" ${ui.whyOpen ? 'open' : ''}><summary><b>為什麼兩條路不一樣？</b><span>哪一科影響最大</span>${icon('chevD', 'sm')}</summary><div class="dfold-b">${ui.whyOpen ? pathWhyHTML(scope, us) : ''}</div></details>` : ''}
@@ -2748,34 +2748,53 @@ loadAppData().then(D => {
   const isGood = t => t === '穩' || t === '適中';
   /** The 分發 系組 under the shared filters (as 校系 lists them on that path). */
   const uScope = () => (U ? kept('uac', () => U.depts.filter(u => uPasses(u))) : []);
-  /** 申請 vs 分發 on one yardstick: a 分發 系 is placed by the 115 申請 一階 門檻 of the same 系 (its twin). */
-  function pathCompare(scope, us, tA = tierOf, tU = uTier) {
+  // the 系 open on both paths, in one order of difficulty (logic.js routeScale). Not your scores: once.
+  let RSCALE = null;
+  const routeOrder = () => RSCALE || (RSCALE = L.routeScale(Object.keys(UTWIN).map(c => {
+    const a = L.cutTop(BY_CODE[c], D.pct), u = UTWIN[c].map(x => L.uacSelectivity(x, UT)).filter(x => x != null);
+    return a == null || !u.length ? null : { c, a: 100 - a, u: Math.max(...u) };
+  }).filter(Boolean)));
+  /**
+   * 申請 vs 分發 on the 系 open both ways. tL(k): the 分發 tiers with every estimated 分科 k 級分 lower.
+   * lead(k): how much harder 分發's best are than 申請's then (logic.js routeLead).
+   */
+  function pathCompare(scope, us, tA = tierOf, tU = uTier, tL = null) {
+    const c = cur(), low = tL || (k => { const M = L.lower60(UM, k); return u => L.evaluateUac(u, M, c.thS, c.std).tier; });
     const appGood = scope.filter(d => isGood(tA(d)));
     const appSet = new Set(appGood.map(d => d.c));
     const uGood = us.filter(d => isGood(tU(d)));
-    const sel = d => L.avgCut(d) || 0;
-    const top = (xs, f) => { const v = xs.map(f).filter(x => x > 0).sort((a, b) => b - a).slice(0, 5); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
-    const twin = d => (d.twin ? BY_CODE[d.twin] : null);
-    const uOnly = uGood.filter(d => !twin(d) || !appSet.has(d.twin));
+    const uOnly = uGood.filter(d => !d.twin || !appSet.has(d.twin));
     const uTwins = new Set(uGood.map(d => d.twin).filter(Boolean));
     const aOnly = appGood.filter(d => !uTwins.has(d.c));
-    const best = (xs, f) => xs.slice().sort((a, b) => f(b) - f(a)).slice(0, 3);
+    const order = routeOrder(), inScope = new Set(scope.map(d => d.c)), both = us.filter(u => u.twin && order.has(u.twin) && inScope.has(u.twin));
+    const open = new Set(both.map(u => u.twin)), A = appGood.map(d => d.c).filter(x => open.has(x));
+    const lead = k => { const t = k ? low(k) : tU; return L.routeLead(A, [...new Set(both.filter(u => isGood(t(u))).map(u => u.twin))], order); };
     return {
-      app: appGood, uac: uGood, aOnly, uOnly,
-      aTop: top(appGood, sel), uTop: top(uGood, d => (twin(d) ? sel(twin(d)) : 0)),
-      aBest: appGood.slice().sort(hardFirst).slice(0, 3), uBest: best(uGood, d => L.uacSelectivity(d, UT) || 0),
+      app: appGood, uac: uGood, aOnly, uOnly, lead,
+      aBest: appGood.slice().sort(hardFirst).slice(0, 3),
+      uBest: uGood.slice().sort((x, y) => (L.uacSelectivity(y, UT) || 0) - (L.uacSelectivity(x, UT) || 0)).slice(0, 3),
     };
   }
   const hasAst = () => ASTK.some(k => UM[k]);
+  // 分發 is ahead when its best are this many places harder, and still are with every estimated 分科 AST_SLIP 級分 lower
+  const LEAD = 4, AST_SLIP = 6;
   /** One sentence: which path suits these scores better (or what is missing to tell). */
   function pathVerdict(p) {
-    const d = p.uTop - p.aTop;
     if (!hasAst()) return ['先選要考的分科，才能比分發', 'even'];
     if (!p.uac.length && !p.app.length) return ['兩條路現在都很難，先把成績拉上來', 'bad'];
     if (!p.uac.length) return ['申請比較有機會，分科當備案', 'app'];
-    if (!p.app.length || d >= 0.6) return ['分科可能讓你上更好的系，值得拚', 'uac'];
-    if (d <= -0.6) return ['申請比較有利，分科當備案', 'app'];
-    return ['兩條路差不多：申請先試，分科當保底也能再拚', 'even'];
+    const now = p.lead(0);
+    if (now <= -LEAD) return ['申請比較有利，分科當備案', 'app'];
+    if (now < LEAD) return ['兩條路差不多：申請先試，分科當保底也能再拚', 'even'];
+    return p.lead(AST_SLIP) >= LEAD ? ['分科可能讓你上更好的系，值得拚', 'uac'] : ['分科要考得跟估計一樣好才有優勢，先把申請準備好', 'if'];
+  }
+  /** How far the 分科 estimates can miss before 分發 stops being ahead: the number the verdict hangs on. */
+  function pathSlipHTML(p) {
+    const est = ASTK.some(k => UM[k] && UM[k].kind === 'est');
+    if (!est || !p.uac.length) return '';
+    let k = -1;
+    while (k < 20 && p.lead(k + 1) >= LEAD) k++;
+    return `<p class="quiet">分科是用學測排名估的，通常偏高。${k < 0 ? '' : k >= 20 ? '就算每科比估計低 20 級分，分發還是比較有利。' : k === 0 ? '每科只要比估計低 1 級分，分發就沒有優勢。' : `每科比估計低 <b class="num">${k}</b> 級分以內（滿分 60），分發還是比較有利；再低就沒有優勢。`}</p>`;
   }
   const RANK_BEST = { 穩: 0, 適中: 1, 衝: 2, 難: 3, 無資料: 4, 不符: 5 };
   const uBestOf = d => { const us = UTWIN[d.c]; return us ? us.reduce((a, u) => (RANK_BEST[uTier(u)] < RANK_BEST[uTier(a)] ? u : a)) : null; };
@@ -2820,7 +2839,7 @@ loadAppData().then(D => {
     };
     return `<section class="sec" id="astSec">${hIcon('edit', '分科成績', 'h2', '')}<p class="sub">每科 0–60 級分，沒考先用估計。</p>
       <div class="ars">${ASTK.map(row).join('')}</div>
-      ${st.ast ? '<p class="hint"><button class="textbtn" type="button" data-act="astReset">改回照學測自動選</button></p>' : ''}<details class="ctx-how"><summary>${icon('info', 'sm')}估計怎麼算</summary><p class="hint">你的學測在 115 考生排前幾 %，就當分科也排那裡（數A→數甲、數B→數乙、自然→物化生、社會→歷地公）。沒考對應科目不能估。分科範圍更深，實際可能差很多。標是 115 分科五標；分發裡的學測科目換成 60 級分（g ≈ 4g−3～4g）。</p></details></section>`;
+      ${st.ast ? '<p class="hint"><button class="textbtn" type="button" data-act="astReset">改回照學測自動選</button></p>' : ''}<details class="ctx-how"><summary>${icon('info', 'sm')}估計怎麼算</summary><p class="hint">你的學測在 115 考生排前幾 %，就當分科也排那裡（數A→數甲、數B→數乙、自然→物化生、社會→歷地公）。沒考對應科目不能估。這樣估通常偏高：大家會挑自己拿手的科目考（115 有數A 成績的 29,182 人，考數甲的 20,785 人），同樣的排名在分科更難拿到，範圍也更深。標是 115 分科五標；分發裡的學測科目換成 60 級分（g ≈ 4g−3～4g）。</p></details></section>`;
   }
   // ------------------------------------------------------------------ 練習 and 怎麼進步: what to study next
   /** The fewest 級分 per subject that already get most of what it can do, best first (shared by 練習, 怎麼進步 and the report). */
@@ -2984,11 +3003,13 @@ loadAppData().then(D => {
     if ($('#sheet').open) renderFilterPanel();
     save();
   }
+  let qTimer = null;
+  const useQ = q => { clearTimeout(qTimer); setQ(q); $('#q').value = q; };
   /** Go to a place (and a 學群 in 校系). fromRoute: the address already says so (back, a link). */
   function setTab(name, fromRoute, field = '', by = ui.by) {
     if (!TABS.includes(name)) name = 'explore';
     if (name !== 'explore') field = '';
-    const changed = name !== ui.tab || field !== ui.field || by !== ui.by, from = ui.tab && placeName();
+    const changed = name !== ui.tab || field !== ui.field || by !== ui.by, from = ui.tab && (ui.tab === 'explore' && !ui.field && qTerms.length ? '搜尋結果' : placeName());
     if (changed && ui.tab) ui.y[placeKey()] = window.scrollY;
     if (name !== ui.tab) {
       if (ui.tab === 'scores') { ui.mf = null; ui.astShow = false; }
@@ -3000,6 +3021,10 @@ loadAppData().then(D => {
     if (!fromRoute && $('#detail').open) { detailPushed = false; $('#detail').close(); }
     const entered = name === 'exam' && ui.tab !== 'exam';
     ui.tab = name; ui.field = field; ui.by = by;
+    // A search is 校系's own page: a school or 學群 opened from it shows itself, and back finds the search again (Jay 12-30:
+    // "clicking on the school in search result doesn't go to that school").
+    if (field && ui.q) { ui.qBack = ui.q; useQ(''); }
+    else if (changed && name === 'explore' && !field && ui.qBack) { if (fromRoute) useQ(ui.qBack); ui.qBack = ''; }
     TABS.forEach(v => { $('#view-' + v).hidden = v !== name; });
     if (!fromRoute && (changed || onDetail)) {
       const level = name in PARENT || !!field;
@@ -3420,7 +3445,6 @@ loadAppData().then(D => {
       }
       if (ev.key === 'Escape' && docked() && !topDialog()) $('#detail').close();
     });
-    let qTimer = null;
     document.addEventListener('input', ev => {
       if (EX.onInput(ev)) return;
       const t = ev.target, f = ui.mf;

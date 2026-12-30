@@ -615,15 +615,6 @@
     return tops.length ? Math.min(...tops) : null;
   }
 
-  /** Average 級分 per subject of the 115 cuts: only to weigh 申請 against 分發 on the same 系 (pathVerdict). */
-  function avgCut(d) {
-    const r = d.r115;
-    if (!r || !r.cut || !r.cut.length) return null;
-    const vals = r.cut.filter(c => c.s && !c.apcs).map(c => c.v / c.s.length);
-    if (!vals.length) return null;
-    return vals.reduce((a, b) => a + b, 0) / vals.length;
-  }
-
   /** Estimated share of total score from 學測 (most schools: Σ級分×權重 / Σ15×權重). */
   function satShare(d, S) {
     const ws = d.sub.filter(s => s.w != null && s.p && s.k !== '聽');
@@ -751,7 +742,8 @@
   /**
    * Estimate an 分科 score from 學測 (or a 模考 read as 學測): your rank among 115 分發 考生 in the 學測 subject it
    * builds on (數A → 數甲, 社會 → 歷地公, 自然 → 物化生 …), read off the 115 分科 table at the same rank.
-   * Returns {v, lo, hi, from, top} or null. Only a rough guide: 分科 tests one subject, deeper.
+   * Returns {v, lo, hi, from, top} or null. Only a rough guide, and on the high side: 分科 tests one subject, deeper, and
+   * people take the ones they are good at (29,182 had a 數A score in 115, 20,785 took 數甲), so the same rank is harder there.
    */
   function estimateAst(k, S, T) {
     const from = (AST_FROM[k] || []).find(x => val(S, x) != null);
@@ -821,6 +813,35 @@
       s += u.w * topAt(tab, c); n += u.w;
     }
     return n ? 100 - s / n : null;
+  }
+
+  // ---------------------------------------------------------------- 申請 against 分發
+  /** The same scores with every estimated 分科 k 級分 lower (your own numbers and 學測 stay). */
+  function lower60(M, k) {
+    const o = {};
+    for (const s in M) o[s] = M[s].kind === 'est' ? { ...M[s], v: Math.max(0, M[s].v - k) } : M[s];
+    return o;
+  }
+  /**
+   * One order of difficulty for the 系 open on both paths: its place (0–100) by the 申請 cut and by the 分發 cut, averaged.
+   * pairs: [{c, a, u}], a and u higher = harder. On the 申請 cut alone 分發 always wins (what 申請 lets you into can never
+   * be above your own 級分 there), and on the 分發 cut alone it is the other way round.
+   */
+  function routeScale(pairs) {
+    const at = key => {
+      const v = pairs.map(p => p[key]).sort((x, y) => x - y), first = new Map(), last = new Map();
+      v.forEach((x, i) => { if (!first.has(x)) first.set(x, i); last.set(x, i); });
+      return x => ((first.get(x) + last.get(x)) / 2 / Math.max(1, v.length - 1)) * 100;
+    };
+    const a = at('a'), u = at('u');
+    return new Map(pairs.map(p => [p.c, (a(p.a) + u(p.u)) / 2]));
+  }
+  /** How much harder the hardest ten 系 are that 分發 lets you into (codes uac) than 申請's (codes app), in places of 100. */
+  function routeLead(app, uac, scale) {
+    const n = Math.min(10, app.length, uac.length);
+    if (!n) return uac.length ? 100 : app.length ? -100 : 0;
+    const top = xs => xs.map(c => scale.get(c)).sort((x, y) => y - x).slice(0, n).reduce((x, y) => x + y, 0) / n;
+    return top(uac) - top(app);
   }
 
   // ---------------------------------------------------------------- what a person reads: three groups, one reason
@@ -921,9 +942,9 @@
     val, sumOf, checkThreshold, countAtOrAbove, topPercent, compareCuts, screenPlan, missingUse, stage1Groups, stage1Uses,
     screenSubjects, comboKey, comboRank, mockToTest,
     partsText, align116, compare116, screenChanges, unknownText, cutReason, flowText,
-    expected115, thresholdRisk, evaluate, chanceKey, cutTop, avgCut, satShare, targets, conflicts, fmtDay,
+    expected115, thresholdRisk, evaluate, chanceKey, cutTop, satShare, targets, conflicts, fmtDay,
     splitTop, reviewGroups, stage2Kind, stage2, hasInterview, hasWritten, noVisit,
-    AST, AST_NAME, AST_FROM, UAC_SAFE, UAC_REACH, gsat60, topAt, atTop, estimateAst, scores60, evaluateUac, uacSelectivity,
+    AST, AST_NAME, AST_FROM, UAC_SAFE, UAC_REACH, gsat60, topAt, atTop, estimateAst, scores60, lower60, routeScale, routeLead, evaluateUac, uacSelectivity,
     BUCKETS, bucketOf, shortParts, reasonLine, reasonLineUac, gapOf, gapOfUac,
   };
 });
