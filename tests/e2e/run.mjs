@@ -488,6 +488,11 @@ scenario('模考 and 分科', async ok => {
   await page.fill('[data-mf="社"]', '12');
   ok((await page.textContent('[data-mflv="社"]')).startsWith('前標') && !(await page.locator('[data-mf="聽"]').count()), '翰林 10月北北基 五標 built in (社會 12 = 前標), no 英聽');
   await page.fill('[data-mf="社"]', '');
+  await page.selectOption('#mfPreset', '第四次學測模擬考');
+  for (const [k, v] of [['國', '13'], ['英', '8'], ['數A', '8'], ['數B', '10'], ['社', '8'], ['自', '10']]) await page.fill(`[data-mf="${k}"]`, v);
+  const lv4 = await page.evaluate(() => ['國', '英', '數A', '數B', '社', '自'].map(k => document.querySelector(`[data-mflv="${k}"]`).textContent.slice(0, 2)).join(' '));
+  ok(lv4 === '頂標 均標 前標 頂標 後標 前標' && (await page.locator('.mf-std-h').innerText()).includes('翰林 12月北北基模考（115-E4）'), '翰林 12月北北基 五標 built in: ' + lv4);
+  for (const k of ['國', '英', '數A', '數B', '社', '自']) await page.fill(`[data-mf="${k}"]`, '');
   await page.selectOption('#mfPreset', '第二次學測模擬考');
   ok((await page.locator('[data-mf="聽"]').count()) === 1, '第二次 has 英聽');
   await page.fill('[data-mf="國"]', '13');
@@ -744,6 +749,18 @@ scenario('模考 saved by an older version', async ok => {
   ] });
   ok(m3.e.國.均標 === 11 && m3.e.英.均標 === 7 && m3.e.社.均標 === 10 && m3.e.自.頂標 === 15, 'saved 第一次 gets 翰林 7月全國 國英社, keeps a typed 自然 row');
   ok(JSON.stringify(Object.keys(m3.f)) === '["社"]', 'another exam is not filled from 翰林');
+  // saved before 12月北北基 had its 五標; 第四次全模 was another paper on the same two days
+  const m4 = await open({ v: 1, ob: 1, mockV: 3, scores: sc, mocks: [
+    { id: 'g', n: '第四次學測模擬考', d: '2026-12-08', s: sc, std: null },
+    { id: 'h', n: '四模', d: '2026-12-09', s: sc, std: { 英: lv([14, 12, 9, 6, 3]) } },
+    { id: 'i', n: '第四次全模', d: '2026-12-08', s: sc, std: null },
+    { id: 'j', n: '示範模考', d: '2026-12-08', s: sc, std: null },
+    { id: 'k', n: '第三次學測模擬考', d: '2026-10-28', s: sc, std: { 國: lv([13, 12, 11, 9, 7]) } },
+  ] });
+  ok(m4.g.英.均標 === 8 && m4.g.數A.底標 === 2 && Object.keys(m4.g).length === 6, 'saved 第四次 without 五標 gets 翰林 12月北北基');
+  ok(m4.h.英.頂標 === 14 && m4.h.數B.頂標 === 10, '「四模」 too, keeping the row typed by hand');
+  ok(m4.i === null && m4.j === null, '第四次全模, or an unnamed exam on those days, gets none');
+  ok(Object.keys(m4.k).join() === '國', 'and an earlier 模考 is left as it was');
   ok(errors.length === 0, 'no console errors after the upgrade' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await ctx.close();
 });

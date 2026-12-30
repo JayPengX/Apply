@@ -125,16 +125,20 @@ loadAppData().then(D => {
   //   9月北北基 (115-E2): seventeen5.co/115-1-mock-test-analysis, xuebago.tw/blog/article/parent/115-trme-analysis.html.
   //   10月北北基 (115-E3): threads.com/@116_gsat_ 原始分數與級分五標對照表 (社會 per its correction:
   //     13、12、10、8、7). 報考人數 數A 59616、數B 55802、社會 56679、自然 49241.
+  //   12月北北基 (115-E4): the 級距五標對照表 as handed to students (2026-12-30); all 30 五標 and 6 級距 the same in
+  //     royalblue-education.com/guides/columns/mock-exam-4-level-cutoffs-115. 第四次全模 (N4), the same two days, is
+  //     another paper with other 五標.
   const lv5 = a => ({ 頂標: a[0], 前標: a[1], 均標: a[2], 後標: a[3], 底標: a[4] });
   const H1M = lv5([13, 11, 7, 4, 3]);
   const H1 = { 國: lv5([13, 12, 11, 9, 7]), 英: lv5([12, 10, 7, 5, 4]), 數A: H1M, 數B: H1M, 社: lv5([13, 12, 10, 8, 7]), 自: lv5([12, 10, 8, 5, 4]) };
   const H3 = { 國: lv5([13, 12, 11, 9, 7]), 英: lv5([12, 9, 6, 4, 3]), 數A: lv5([10, 8, 6, 4, 3]), 數B: lv5([12, 10, 6, 4, 3]), 社: lv5([13, 12, 10, 8, 7]), 自: lv5([13, 11, 9, 7, 5]) };
   const H2 = { 國: lv5([14, 13, 12, 10, 9]), 英: lv5([12, 10, 7, 4, 3]), 數A: lv5([11, 9, 6, 4, 3]), 數B: lv5([11, 9, 6, 4, 3]), 社: lv5([13, 11, 10, 8, 7]), 自: lv5([12, 10, 8, 6, 4]) };
+  const H4 = { 國: lv5([13, 12, 11, 9, 7]), 英: lv5([13, 12, 8, 5, 3]), 數A: lv5([11, 8, 5, 3, 2]), 數B: lv5([10, 8, 6, 4, 3]), 社: lv5([13, 12, 10, 8, 7]), 自: lv5([12, 10, 8, 6, 5]) };
   const MOCK_REF = [
     { n: '第一次學測模擬考', d: '2026-07-29', org: '7月全國', area: '全國', std: H1, stdNote: '翰林 7月全國模考的五標（數A、數B 同一份考卷）',  when: '7/29–7/30', r: { 國文: '第 1–2 冊', 英文: '第 1–2 冊', 數學: '第 1 冊（數A、數B 不分卷）', 社會: '歷史、地理第 1 冊；公民：社會政治', 自然: '物理、化學、生物、地科必修上半冊' } },
     { n: '第二次學測模擬考', d: '2026-09-02', org: '9月北北基', area: '北區', std: H2, stdNote: '翰林 9月北北基模考的五標（數A、數B 同一份考卷）',  when: '9/2–9/3（有的學校 9/9–9/10）', r: { 國文: '第 1–3 冊', 英文: '第 1–3 冊', 數學: '第 1–2 冊（不分卷）', 社會: '第 1–2 冊；公民：社會政治、法律', 自然: '物化生地必修全（含探究與實作）', 英聽: '英文必修第 1–4 學期' } },
     { n: '第三次學測模擬考', d: '2026-10-28', org: '10月北北基', area: '北區', std: H3, stdNote: '翰林 10月北北基模考（115-E3）的五標',  when: '10/28–10/29', r: { 國文: '第 1–4 冊', 英文: '第 1–4 冊', 數學: '第 1–2 冊＋數A 或數B 第 3 冊', 社會: '第 1–3 冊', 自然: '必修全（含探究與實作）' } },
-    { n: '第四次學測模擬考', d: '2026-12-08', org: '12月', when: '12/8–12/9', r: { 國文: '第 1–5 冊', 英文: '第 1–5 冊', 數學: '第 1–2 冊＋數A 或數B 第 3–4 冊', 社會: '第 1–3 冊', 自然: '必修全（含探究與實作）' } },
+    { n: '第四次學測模擬考', d: '2026-12-08', org: '12月北北基', area: '北區', std: H4, stdNote: '翰林 12月北北基模考（115-E4）的五標',  when: '12/8–12/9', r: { 國文: '第 1–5 冊', 英文: '第 1–5 冊', 數學: '第 1–2 冊＋數A 或數B 第 3–4 冊', 社會: '第 1–3 冊', 自然: '必修全（含探究與實作）' } },
     { n: '116 學測', d: '2027-01-22', when: '2027/1/22–1/24', r: null },
   ];
   const MOCK_MAX = 30;
@@ -253,7 +257,7 @@ loadAppData().then(D => {
     stdCustom: copyStd(D.std['115']),
     // path: which of 個人申請 (app) and 分發入學 (uac) the whole app is about
     f: { regions: [], own: 'all', cats: DEFAULT_CATS.slice(), st2: [], sat: 'all', skip: [], combos: [], untaken: false, path: 'app' },
-    fav: [], plan: [], mocks: [], mockV: 3, theme: '',
+    fav: [], plan: [], mocks: [], mockV: 4, theme: '',
     // which scores every 落點 is judged on: 'test' = 學測級分 you typed (or a target), else a saved 模考's id
     src: 'test',
     // 興趣量表 (Holland) codes the student picked, at most 3: only used to order 學群 in 探索
@@ -315,6 +319,8 @@ loadAppData().then(D => {
     if (exact) return exact;
     // another publisher's or region's exam (中區、南一、樂模、校內…) is never matched to 翰林
     if (/中區|中模|南區|南一|康熹|龍騰|樂學|樂模|校內|段考|全真|晟景|大考中心/.test(m.n)) return null;
+    // 全模 after the first is another exam (第四次全模: the same two days as 12月北北基)
+    if (/全模|全國/.test(m.n) && !MOCK_KEYS[0][0].test(m.n)) return null;
     const byName = MOCK_KEYS.find(([re]) => re.test(m.n));
     if (byName) return ref[byName[1]];
     const day = iso => Date.parse(iso + 'T00:00:00Z') / 864e5;
@@ -366,7 +372,13 @@ loadAppData().then(D => {
       if (!p || !p.std) return;
       for (const k of SCORE_KEYS) if (p.std[k] && !(m.std && m.std[k])) { m.std = m.std || {}; m.std[k] = { ...p.std[k] }; }
     });
-    out.mockV = 3;
+    // v4: 12月北北基 五標 came out: a 第四次 saved without them (by its name: 全模 was on the same days) gets the subjects it lacks
+    if (!(s.mockV >= 4)) out.mocks.forEach(m => {
+      const p = mockPreset(m);
+      if (!p || p.std !== H4 || !MOCK_KEYS[3][0].test(m.n)) return;
+      for (const k of SCORE_KEYS) if (!(m.std && m.std[k])) { m.std = m.std || {}; m.std[k] = { ...H4[k] }; }
+    });
+    out.mockV = 4;
     out.plan = [...new Set(arr(s.plan, c => BY_CODE[c]))].slice(0, 6);
     out.src = out.mocks.some(m => m.id === s.src) ? s.src : 'test';
     out.hol = [...new Set(arr(s.hol, x => HOL.some(h => h[0] === x)))].slice(0, 3);
@@ -926,7 +938,7 @@ loadAppData().then(D => {
       </div><p class="hint">一科五格都填才算。${p && p.std ? ' <button class="textbtn" type="button" data-act="mfStdPreset">改回翰林公布的</button>' : ''}</p>`;
     return `<div class="mf-top">
         <label class="mf-f"><span>哪一次</span><span class="selectbox"><select id="mfPreset">${MOCK_REF.filter(x => x.r).map(x => `<option value="${esc(x.n)}" ${x.n === pick ? 'selected' : ''}>翰林 ${esc(x.org)}（${esc(x.n.replace('學測模擬考', ''))}）</option>`).join('')}<option value="" ${pick ? '' : 'selected'}>其他模考</option></select>${icon('chevD', 'sm')}</span></label>
-        ${pick ? '' : '<p class="hint mf-wide">中區（南一）、南一全國跟翰林是不同考試，五標照你的成績單填。</p>'}
+        ${pick ? '' : '<p class="hint mf-wide">中區（南一）、南一全國、第四次全模跟翰林是不同考試，五標照你的成績單填。</p>'}
         ${presetOf(f.n) ? '' : `<label class="mf-f"><span>名稱</span><input id="mfName" type="text" maxlength="30" value="${esc(f.n)}" placeholder="例如：南一第一次、校內模考"></label>`}
         ${ui.obOn && pick ? '' : `<label class="mf-f"><span>日期</span><input id="mfDate" type="date" value="${f.d}"></label>`}
       </div>
@@ -2411,7 +2423,7 @@ loadAppData().then(D => {
       <div class="tablewrap"><table class="reftable"><thead><tr><th>次</th><th>日期</th>${['國文', '英文', '數學', '社會', '自然'].map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>
       ${MOCK_REF.filter(x => x.r).map(x => `<tr><th>${esc(x.n.replace('學測模擬考', ''))}</th><td>${esc(x.when)}</td>${['國文', '英文', '數學', '社會', '自然'].map(k => `<td>${esc(x.r[k] || '—')}</td>`).join('')}</tr>`).join('')}
       </tbody></table></div>
-      <p class="hint">整理自各校 115 學年度模考公告，日期以學校為準。英聽只有第二次考。學測：2027/1/22–1/24。</p><p class="hint">內建五標照翰林「各科成績標準一覽表」（7月全國、9月北北基、10月北北基），並跟公開資料逐一核對過；跟你的成績單不同以成績單為準。中區、南一是不同考試。</p></details>`;
+      <p class="hint">整理自各校 115 學年度模考公告，日期以學校為準。英聽只有第二次考。學測：2027/1/22–1/24。</p><p class="hint">內建五標照翰林「各科成績標準一覽表」（7月全國，9月、10月、12月北北基），並跟公開資料逐一核對過；跟你的成績單不同以成績單為準。中區、南一、第四次全模是不同考試。</p></details>`;
   }
   /** A 模考's scores read as 學測 級分: each subject with that 模考's 五標 is converted by rank (L.mockToTest). */
   function mockAsTest(m) {
