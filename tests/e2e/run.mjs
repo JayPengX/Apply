@@ -216,7 +216,10 @@ scenario('one count everywhere, on both paths', async ok => {
     await page.waitForSelector(`.pathseg [data-path="${path}"][aria-pressed="true"]`);
     const hero = await num('.ans-n .num');
     ok(hero > 0 && (await num('[data-field="*"] .num')) === hero, `${path}: the answer (${hero}) is what 全部校系 says`);
+    ok((await page.evaluate(() => document.querySelector('[data-act="quizOpen"]').getBoundingClientRect().top - document.querySelector('.flds').getBoundingClientRect().bottom)) >= 12, `${path}: 興趣測驗 stands clear of the tiles`);
     await page.click('[data-field="*"]');
+    await page.waitForSelector('.fhead p');
+    ok(await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { const w = document.createTreeWalker(document.querySelector('.fhead p'), 4); let t = ''; while (w.nextNode()) t += w.currentNode.textContent + '|'; r(/\d,\d{3}/.test(t)); })))), `${path}: a number over 999 is never cut at its comma`);
     ok((await num('[data-grp="good"] h2 .num')) === hero, `${path}: and what the list holds`);
     const sum = await page.locator('.grp h2 .num').evaluateAll(xs => xs.reduce((n, x) => n + Number(x.textContent.replace(/,/g, '')), 0));
     ok(sum === (await num('.fhead p:not(.fhead-n)')), `${path}: the groups add up to the list (${sum})`);

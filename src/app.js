@@ -1273,7 +1273,7 @@ loadAppData().then(D => {
   /** A 學群's hero, in its colour. */
   function fieldHeadHTML(list, base) {
     const x = ui.field === '*' ? null : groupFit(base).find(g => g.g === ui.field), c = tally(list), has = hasScores(), lk = lookOf(ui.field);
-    const use = x && x.subjects.length ? `<span class="nw">看重${x.subjects.map(k => ABBR[k] || uAbbr(k)).join('、')}</span>` : '';
+    const use = x && x.subjects.length ? `<span class="nw fh-use">看重${x.subjects.map(k => ABBR[k] || uAbbr(k)).join('、')}</span>` : '';
     return `<div class="topline"><button class="backlink" type="button" data-act="back">${icon('back', 'sm')}校系</button><button class="btn sm" type="button" data-act="openFilters">${icon('sliders', 'sm')}篩選${nFilters()}</button></div>
       <header class="hero fhead" style="${hue(lk)}"><span class="tile">${glyph(lk)}</span><h1>${ui.field === '*' ? '全部校系' : esc(ui.field)}</h1><p>${isUac() ? '分發入學' : '個人申請'}・共 ${fmtN(list.length)} 個${isUac() ? '系組' : '系'}${use}</p>
       ${has ? `<p class="fhead-n"><b class="num">${fmtN(c.good)}</b> 個有把握</p><span class="fbar" aria-hidden="true"><i style="width:${(c.n ? (c.good / c.n) * 100 : 0).toFixed(1)}%"></i></span>` : ''}</header>`;
@@ -3359,7 +3359,7 @@ loadAppData().then(D => {
       const raw = last.textContent, t = raw.replace(/\s+$/, ''), ch = [...t];
       if (ch.length < 8) continue;
       let n = 4; // never split a Latin word or number from the glued tail
-      while (n < ch.length - 1 && /[A-Za-z0-9.%+\-→]/.test(ch[ch.length - n - 1]) && /[A-Za-z0-9.%+\-→]/.test(ch[ch.length - n])) n++;
+      while (n < ch.length - 1 && /[A-Za-z0-9.,%+\-→]/.test(ch[ch.length - n - 1]) && /[A-Za-z0-9.,%+\-→]/.test(ch[ch.length - n])) n++;
       const span = document.createElement('span');
       span.className = 'nw';
       span.textContent = ch.slice(-n).join('') + raw.slice(t.length);

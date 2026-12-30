@@ -116,6 +116,7 @@ mark { background: var(--hl); color: var(--hl-ink); padding: 0 .08em; border-rad
 .hi { display: flex; align-items: center; gap: 10px; }
 .hi > .i { color: var(--brand-text); }
 .wide-tile { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; border-radius: 20px; background: var(--surface); text-align: left; }
+.flds + .wide-tile { margin-top: 12px; }
 .wide-tile b { display: block; font-size: 17px; font-weight: 600; line-height: 1.35; }
 .wide-tile small { display: block; font-size: 14px; color: var(--text-2); }
 .wide-tile > .i { color: var(--text-3); }
@@ -273,7 +274,7 @@ button.fig { margin-left: auto; padding: 6px 14px; border-radius: 12px; backgrou
 .fhead .tile .i { width: 32px; height: 32px; }
 .fhead h1 { font-size: 28px; line-height: 34px; }
 .fhead p { font-size: 14px; }
-.fhead p .nw { display: block; }
+.fhead p .fh-use { display: block; }
 .fhead > .fhead-n { grid-column: 1 / -1; margin-top: 16px; font-size: 17px; font-weight: 600; color: #fff; }
 .fhead-n b { font-size: 44px; line-height: 50px; letter-spacing: -.02em; font-weight: 600; }
 .fhead > .fbar { grid-column: 1 / -1; height: 8px; margin-top: 6px; }
