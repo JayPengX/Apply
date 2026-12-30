@@ -12,7 +12,7 @@
   const W = 1080, M = 56, P = 40, IN = W - 2 * M;
   const FONT = '"PingFang TC","Heiti TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",system-ui,sans-serif';
   const C = {
-    page: '#eff2f8', card: '#ffffff', ink: '#13203a', text: '#13203a', muted: '#46536b', faint: '#5b677d', line: '#dfe4ee',
+    page: '#f3f4f6', card: '#ffffff', ink: '#13203a', text: '#13203a', muted: '#46536b', faint: '#5b677d', line: '#e4e7ed',
     brand: '#2a56c4', brand2: '#1c3d8e',
     // the four groups, in the colours the pages give them
     t: { 穩: '#15803d', 適中: '#15803d', 衝: '#b45309', 難: '#c42b2e', 不符: '#c42b2e', 無資料: '#7456cf' },

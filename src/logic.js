@@ -878,7 +878,7 @@
     return c.stages.length > 1 ? `每關都過，最少高 ${c.minDiff} 級分` : `比去年最低高 ${c.minDiff} 級分`;
   }
   /**
-   * The same thing as one number for the front of a row: {n} how far from last year's line at the gate that decides it
+   * The same thing as one number, with the 116 stage it comes from (s): {n} how far from last year's line at the gate that decides it
    * (tie: exactly on it at the last gate, where 同分 are compared), or {k} where there is no number: ok nothing to
    * compare and through, no a 檢定 or a subject is missing, q nothing to go by.
    */
@@ -892,12 +892,12 @@
       if (c.missing && c.missing.length) return { k: 'no' };
       // over last year's line, but fewer people get through this year
       if (c.worst.res === 'short') return { k: bucketOf(e.tier) === 'near' ? 'q' : 'no' };
-      return { n: c.worst.diff };
+      return { n: c.worst.diff, s: c.worst };
     }
     if (c.status === 'unknown') return { k: 'q' };
-    if (c.status === 'maybe') return { n: c.stages.find(x => x.res === 'maybe').diff };
-    if (c.status === 'edge') return { n: 0, tie: true };
-    return c.minDiff == null ? { k: 'ok' } : { n: c.minDiff };
+    if (c.status === 'maybe') { const s = c.stages.find(x => x.res === 'maybe'); return { n: s.diff, s }; }
+    if (c.status === 'edge') return { n: 0, tie: true, s: c.stages.find(x => x.res === 'edge') };
+    return c.minDiff == null ? { k: 'ok' } : { n: c.minDiff, s: c.stages.find(x => x.diff === c.minDiff) };
   }
   /** The same for a 分發 系組: 級分 a subject, on average. */
   function gapOfUac(d, e) {

@@ -462,6 +462,7 @@ test('the number in front of every real 系 says the same as its group and its r
       assert.ok(g.k === { good: 'ok', hard: 'no', none: 'q' }[group] || (group === 'near' && g.k !== 'no'), at);
       continue;
     }
+    assert.equal(g.s.mine - g.s.v, g.n, at);
     if (group === 'good') assert.ok(g.n >= 0, at);
     if (group === 'hard') assert.ok(g.n < 0, at);
     if (g.n < 0) assert.match(why, new RegExp(`差 ${-g.n} 級分`), at);

@@ -173,7 +173,7 @@ scenario('first open: one question, then 校系', async ok => {
   ok((await page.evaluate(() => window.__app.st().ob)) === 1 && !(await page.locator('.ob').count()), '「看我能去哪」 goes straight to 校系, for good');
   // the first 系 within two taps of opening, and a first screen a person can take in
   const first = await page.evaluate(() => [...document.querySelectorAll('button, a, input, select')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.top < innerHeight && r.bottom > 0 && !e.closest('dialog:not([open])'); }).length);
-  ok(first < 20, `校系's first screen has ${first} controls`);
+  ok(first < 24, `校系's first screen has ${first} controls`);
   await page.locator('[data-field]').first().click();
   await page.waitForSelector('.row');
   ok((await page.locator('.row').first().boundingBox()).y < 660, 'one tap on a 學群 shows its first 系 on the screen');
@@ -215,16 +215,32 @@ scenario('one count everywhere, on both paths', async ok => {
     await page.click(`.pathseg [data-path="${path}"]`);
     await page.waitForSelector(`.pathseg [data-path="${path}"][aria-pressed="true"]`);
     const hero = await num('.ans-n .num');
-    ok(hero > 0 && (await num('[data-field="*"] .num')) === hero, `${path}: the answer (${hero}) is what 全部校系 says`);
+    ok(hero > 0, `${path}: the answer is ${hero}`);
     ok((await page.evaluate(() => document.querySelector('[data-act="quizOpen"]').getBoundingClientRect().top - document.querySelector('.flds').getBoundingClientRect().bottom)) >= 12, `${path}: 興趣測驗 stands clear of the tiles`);
-    await page.click('[data-field="*"]');
-    await page.waitForSelector('.fhead p');
-    ok(await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { const w = document.createTreeWalker(document.querySelector('.fhead p'), 4); let t = ''; while (w.nextNode()) t += w.currentNode.textContent + '|'; r(/\d,\d{3}/.test(t)); })))), `${path}: a number over 999 is never cut at its comma`);
-    ok((await num('[data-grp="good"] h2 .num')) === hero, `${path}: and what the list holds`);
+    ok(await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { const w = document.createTreeWalker(document.querySelector('.ans-n'), 4); let t = ''; while (w.nextNode()) t += w.currentNode.textContent + '|'; r(/\d,\d{3}/.test(t)); })))), `${path}: a number over 999 is never cut at its comma`);
+    // 全部: every 系 in one list, in the same place (back doesn't step through it)
+    const steps = await page.evaluate(() => history.length);
+    await page.click('[data-by="a"]');
+    ok((await num('[data-grp="good"] h2 .num')) === hero && (await page.evaluate(() => location.hash)) === '#f=*' && (await page.evaluate(() => history.length)) === steps, `${path}: 全部 holds the same number, no step for back`);
     const sum = await page.locator('.grp h2 .num').evaluateAll(xs => xs.reduce((n, x) => n + Number(x.textContent.replace(/,/g, '')), 0));
-    ok(sum === (await num('.fhead p:not(.fhead-n)')), `${path}: the groups add up to the list (${sum})`);
+    ok(sum === Number(/共 ([\d,]+) 個/.exec(await page.locator('.ans-n small').innerText())[1].replace(/,/g, '')), `${path}: the groups add up to the list (${sum})`);
+    // a row's three numbers agree: 你 less 去年 is what it says, never under last year's line in 有把握
+    const rows = await page.locator('[data-grp="good"] .row').evaluateAll(rs => rs.map(r => { const n = [...r.querySelectorAll('.w-n .num')].map(x => Number(x.textContent.replace(/[^\d.]/g, ''))), d = r.querySelector('.r-why .delta'); return d && !/每科/.test(d.textContent) ? [n[1] - n[0], d.textContent] : null; }).filter(Boolean));
+    ok(path === 'uac' || (rows.length > 5 && rows.every(([n, t]) => n >= 0 && (n ? t === '+' + n : t === '剛好'))), `${path}: what a row says is 你 less 去年 (${rows.length})`);
+    await page.click('[data-see="hard"]');
+    ok(await page.waitForSelector('details[data-grp="hard"][open] .row').then(() => true, () => false), `${path}: 很難 on the hero opens them`);
+    // 學校: every school's own 系, and the counts still add up
+    await page.click('[data-by="s"]');
+    const each = await page.locator('[data-school] .num').evaluateAll(xs => xs.filter(x => x.tagName === 'B').reduce((n, x) => n + Number(x.textContent.replace(/,/g, '')), 0));
+    ok(each === hero, `${path}: the schools add up to it too (${each})`);
+    const sc = page.locator('[data-school]').first(), scn = Number((await sc.locator('i.num').innerText()).replace(/\D/g, ''));
+    await sc.click();
+    ok(/^#s=\d+$/.test(await page.evaluate(() => location.hash)) && (await page.locator('.grp h2 .num').evaluateAll(xs => xs.reduce((n, x) => n + Number(x.textContent), 0))) === scn, `${path}: a school opens its ${scn} 系`);
     await page.click('#explore .backlink');
-    const f = await page.locator('[data-field="法政"] .num').innerText();
+    await page.waitForSelector('[data-school]');
+    ok(true, `${path}: and ‹ is back at the schools`);
+    await page.click('[data-by="g"]');
+    const f = await page.locator('[data-field="法政"] b.num').innerText();
     await page.click('[data-field="法政"]');
     ok(f === (await page.locator('[data-grp="good"] h2 .num').innerText()), `${path}: 法政 says ${f} on its row and in its list`);
     await page.click('#explore .backlink');
@@ -256,7 +272,7 @@ scenario('scores, filters, search', async ok => {
   await go(page, 'explore');
   await page.click('[data-field="法政"]');
   await page.waitForSelector('.row');
-  ok((await page.locator('.row').evaluateAll(rs => rs.every(r => r.querySelectorAll('.r-why').length === 1 && r.querySelector('.r-why').textContent.trim() && !r.querySelector('.pill')))), 'a row says one thing: why');
+  ok((await page.locator('.row').evaluateAll(rs => rs.every(r => r.querySelectorAll('.r-why').length === 1 && r.querySelector('.r-why').textContent.trim() && r.querySelector('.dots') && r.querySelectorAll('.r-f > span').length >= 3 && !r.querySelector('.pill')))), 'a row says how safe, why, and the facts: 甄試, where, 名額, 二階');
   ok((await page.locator('details[data-grp="hard"]').getAttribute('open')) === null, '很難 starts folded');
   await page.click('details[data-grp="hard"] summary');
   await page.waitForSelector('details[data-grp="hard"] .row');
@@ -289,8 +305,12 @@ scenario('scores, filters, search', async ok => {
   await page.click('#explore .backlink');
 
   // search: what you typed shows whatever its group; names stuck together, 台 for 臺, abbreviations
+  for (const q of ['台大', '臺灣大學']) {
+    await page.fill('#q', q);
+    ok(await page.waitForFunction(() => { const r = [...document.querySelectorAll('#xBody .row .sch')]; return r.length && r.every(x => x.textContent.trim() === '國立臺灣大學'); }, null, { timeout: 5000 }).then(() => true, () => false), `${q} finds only 國立臺灣大學`);
+  }
   await page.fill('#q', '臺灣大學 法律');
-  await page.waitForFunction(() => /個系/.test(document.querySelector('#xBody .quiet')?.textContent || ''));
+  await page.waitForFunction(() => /個系/.test(document.querySelector('#xBody .quiet')?.textContent || '') && /法律/.test(document.querySelector('#xBody .row .dn')?.textContent || ''));
   const why = await page.locator('details[data-grp="hard"] .row').first().innerText();
   ok(why.includes('法律') && /檢定沒過：.*數學B差/.test(why), 'NTU law is stopped by the 數B 檢定: ' + why.replace(/\s+/g, ' '));
   for (const [q, want] of [['東吳法律', '東吳大學法律學系'], ['台大法律', '臺灣大學法律學系'], ['政大外交', '政治大學外交學系']]) {
@@ -526,7 +546,7 @@ scenario('模考 and 分科', async ok => {
   await page.click('[data-field="文史哲"]');
   await page.locator('.row .r-main').first().click();
   await page.waitForSelector('#detail[open]');
-  ok(/^#u=/.test(new URL(page.url()).hash) && (await page.locator('#dMeta').innerText()).includes('分發入學') && /走申請/.test(await page.locator('#dBody').innerText()), 'a 分發 系組 opens its own page, one line to the 申請 one');
+  ok(/^#u=/.test(new URL(page.url()).hash) && (await page.locator('#dMeta').innerText()).includes('分發入學') && /走申請/.test(await page.locator('#dVerdict').innerText()), 'a 分發 系組 opens its own page, one line to the 申請 one');
   await page.click('#dClose');
   await page.evaluate(() => { location.hash = '#path'; });
   await page.waitForSelector('#path .lane');
