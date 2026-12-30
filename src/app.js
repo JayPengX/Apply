@@ -1099,7 +1099,7 @@ loadAppData().then(D => {
     const stops = m => { const t = Object.entries(m).sort((x, y) => y[1] - x[1]).slice(0, 3); return t.length ? `<p class="pw-s">最常卡在${t.map(([k, n]) => `<span class="nw">${esc(k.replace(/ (?=.標)/g, ''))}（<b class="num">${fmtN(n)}</b> 個）</span>`).join('、')}</p>` : '<p class="pw-s">你考的科目沒有被檢定擋住。</p>'; };
     return `<div class="pw"><p class="pw-lead">${lead}</p>
       ${ups.length ? `<div class="segctl pw-way" role="group" aria-label="分數怎麼變">${[['up', '到下一標'], ['dn', '少 1 級分']].map(([k, l]) => `<button type="button" data-pway="${k}" aria-pressed="${way === k}">${l}</button>`).join('')}</div>` : ''}
-      <ul class="pw-rows" aria-label="${GOOD}的系會多或少幾個">${rows.map(r => `<li style="${hue(SUBJ_LOOK[r.k])}"><span class="tile">${glyph(SUBJ_LOOK[r.k])}</span><div class="pw-k"><b>${subj(r.k)}</b><small class="num">${r.v} → ${r.to}${r.lv ? `・${r.lv}` : ''}</small></div><div class="pw-bars">${bar('a', '申請', r.a)}${bar('u', '分發', r.u)}${r.flip ? `<p class="pw-flip">結論會變成「${VERDICT_SHORT[r.flip]}」</p>` : ''}</div></li>`).join('')}</ul>
+      <ul class="pw-rows" aria-label="${GOOD}的系會多或少幾個">${rows.map(r => `<li data-subj="${r.k}" style="${hue(SUBJ_LOOK[r.k])}"><span class="tile">${glyph(SUBJ_LOOK[r.k])}</span><div class="pw-k"><b>${subj(r.k)}</b><small class="num">${r.v} → ${r.to}${r.lv ? `・${r.lv}` : ''}</small></div><div class="pw-bars">${bar('a', '申請', r.a)}${bar('u', '分發', r.u)}${r.flip ? `<p class="pw-flip">結論會變成「${VERDICT_SHORT[r.flip]}」</p>` : ''}</div></li>`).join('')}</ul>
       ${way === 'up' && topped.length ? `<p class="quiet">${topped.join('、')}已經到頂標。</p>` : ''}
       <div class="pw-how"><div class="a"><h4>申請：每個檢定都要過</h4><p>差 1 級分到某一標，整個系就過不了。</p>${stops(block.a)}</div>
       <div class="u"><h4>分發：看加權總分</h4><p>弱的科可以用強的科補，檢定也比較少。</p>${stops(block.u)}</div></div>
@@ -1281,7 +1281,7 @@ loadAppData().then(D => {
     const c = tally(base), nx = nextDates(), ask = !hasScores() ? ['你能去哪些系？', 'obStart', '輸入成績'] : isUac() && !hasAst() ? ['分發要加考分科', 'astEdit', '選要考的科目'] : null;
     const date = nx.length ? `<button type="button" class="fig nxt" data-tab="guide"><span class="nxt-n"><small>${nx[0][2] ? '距離' + nx[0][1] : '今天'}</small><b class="num">${nx[0][2] ? `${nx[0][2]} 天` : nx[0][1]}</b></span><span class="nxt-l">${nx.slice(0, 3).map(([d, t]) => `<span><i class="num">${mdText(d)}</i>${t}</span>`).join('')}</span></button>` : '';
     const body = ask ? `<h1 class="ans-h">${ask[0]}</h1><button class="btn hlbtn" type="button" data-act="${ask[1]}">${icon('edit', 'sm')}${ask[2]}</button>`
-      : `<h1 class="ans-n"><b class="num">${fmtN(c.good)}</b><span>個系有把握<small>${isUac() ? '分發入學' : '個人申請'}・共 ${fmtN(c.n)} 個</small></span></h1>${barHTML(c, '')}<div class="figs">${L.BUCKETS.filter(b => c[b] && b !== 'good').map(b => `<button type="button" class="see ${BC[b]}" data-see="${b}"><i></i>${BL[b]}<b class="num">${fmtN(c[b])}</b></button>`).join('')}</div>`;
+      : `<h1 class="ans-n"><b class="num" data-tick="good">${fmtN(c.good)}</b><span>個系有把握<small>${isUac() ? '分發入學' : '個人申請'}・共 ${fmtN(c.n)} 個</small></span></h1>${barHTML(c, '')}<div class="figs">${L.BUCKETS.filter(b => c[b] && b !== 'good').map(b => `<button type="button" class="see ${BC[b]}" data-see="${b}"><i></i>${BL[b]}<b class="num">${fmtN(c[b])}</b></button>`).join('')}</div>`;
     return `${overHTML()}<section class="hero ans"><div class="ans-path">${pathSegHTML()}${U ? `<button class="textbtn" type="button" data-tab="path">哪條路<span>適合我</span>？</button>` : ''}</div><div class="ans-b"><div>${body}</div>${date}</div></section>`;
   }
   /** What a tile says about the 系 in it: how many you have 把握 and what share that is. */
@@ -1839,7 +1839,7 @@ loadAppData().then(D => {
   function toggleFav(code) {
     const pi = st.plan.indexOf(code), i = st.fav.indexOf(code);
     if (pi >= 0) { toast(`這是第 ${pi + 1} 志願，到「志願」移出`); return; }
-    if (i >= 0) { st.fav.splice(i, 1); toast('已移出候選'); } else { st.fav.push(code); toast('已加入候選'); }
+    if (i >= 0) { st.fav.splice(i, 1); toast('已移出候選'); } else { st.fav.push(code); toast('已加入候選'); Motion.pop(`[data-fav="${code}"]`); }
     render();
     refreshDetail();
   }
@@ -1853,6 +1853,7 @@ loadAppData().then(D => {
       st.plan.push(code);
       if (!st.fav.includes(code)) st.fav.push(code);
       toast(`已排入第 ${st.plan.length} 志願`);
+      Motion.pop(`[data-plan="${code}"]`);
     }
     render();
     refreshDetail();
@@ -2957,14 +2958,18 @@ loadAppData().then(D => {
     $$('.tab, .bnav').forEach(b => { if (b.dataset.tab === at) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     renderPill();
   }
-  /** The scores every 落點 uses, at the top of every screen: a tap switches or edits them. */
+  let pillWas = {};
+  /** The scores every 落點 uses, at the top of every screen, named and with 換 on it (Jay 12-31: "more noticable"): a tap switches or edits them. */
   function renderPill() {
     const c = cur(), has = hasScores(c.S), b = $('#scorePill');
-    const ks = SCORE_KEYS.filter(k => L.val(c.thS, k) != null);
-    const txt = ks.map(k => `${ABBR[k]}${L.val(c.thS, k)}`).join(' ');
-    b.innerHTML = has ? `${c.mock ? `<small>${esc(mShort(c.mock))}</small>` : ''}${ks.map(k => `<span class="sc"><i>${ABBR[k]}</i><b class="num">${L.val(c.thS, k)}</b></span>`).join('')}${icon('chevD', 'sm')}` : `${icon('edit', 'sm')}<span>輸入成績</span>`;
+    const ks = SCORE_KEYS.filter(k => L.val(c.thS, k) != null), now = Object.fromEntries(ks.map(k => [k, L.val(c.thS, k)]));
+    const txt = ks.map(k => `${ABBR[k]}${now[k]}`).join(' '), name = c.mock ? mName(c.mock) : '學測級分';
+    b.innerHTML = has ? `<span class="sp-b"><small>${esc(name)}</small><span class="sp-s">${ks.map(k => `<span class="sc"><i>${ABBR[k]}</i><b class="num" data-k="${k}">${now[k]}</b></span>`).join('')}</span></span><span class="sp-go">換${icon('chevD', 'sm')}</span>` : `${icon('edit', 'sm')}<span>輸入成績</span>`;
     b.classList.toggle('noscore', !has);
+    b.classList.toggle('many', ks.length > 4);
     b.setAttribute('aria-label', has ? `用「${c.name}」：${txt}。換成績或改級分` : '輸入成績');
+    for (const k of ks) if (pillWas[k] != null && pillWas[k] !== now[k]) Motion.roll($(`[data-k="${k}"]`, b), now[k] > pillWas[k]);
+    pillWas = now;
   }
   const MENU_HUE = { cal: LOOK.遊憩運動, ai: LOOK.管理, compass: LOOK.財經, info: LOOK.外語, home: LOOK.數理化, edit: LOOK.資訊, plus: LOOK.財經, boost: LOOK.社會心理 };
   const menuTile = ic => `<span class="tile sm" style="${hue(MENU_HUE[ic] || LOOK['*'])}">${icon(ic)}</span>`;
@@ -3019,6 +3024,7 @@ loadAppData().then(D => {
       if (level && !onDetail) history.pushState({ deep: deep() + 1, from }, '', placeHash());
       else history.replaceState(level ? { deep: deep(), from } : { deep: deep() }, '', placeHash());
     }
+    ui.level = deep();
     if (entered) EX.enter();
     render();
     if (changed) window.scrollTo(0, fromRoute ? ui.y[placeKey()] || 0 : 0);
@@ -3465,6 +3471,21 @@ loadAppData().then(D => {
     for (const d of [sh, $('#menu'), $('#ctxSheet')]) d.addEventListener('click', ev => { if (ev.target === d) d.close(); });
     roomy.addEventListener('change', reflowDetail);
     window.addEventListener('hashchange', route);
+    // Safari on a Mac can come back to its window with the top bar drawn too high, under its own tab row (Jay 12-30: "the header
+    // move after I switch windows on mac"). Lifting the bar out and in, and one pixel of scroll and back, has Safari place it again.
+    if ('GestureEvent' in window && !navigator.maxTouchPoints) {
+      const settle = () => {
+        if (document.hidden || topDialog()) return;
+        const bar = $('.appbar'), y = window.scrollY, by = y ? y - 1 : 1;
+        bar.style.position = 'static';
+        void bar.offsetHeight;
+        bar.style.position = '';
+        window.scrollTo(0, by);
+        requestAnimationFrame(() => { if (Math.abs(window.scrollY - by) < 1) window.scrollTo(0, y); });
+      };
+      window.addEventListener('focus', settle);
+      document.addEventListener('visibilitychange', settle);
+    }
     bindSliders();
     bindDrag();
   }
@@ -3511,6 +3532,7 @@ loadAppData().then(D => {
   route();
   if (!ui.tab) setTab('explore', true);
   side.start();
+  Motion.start(() => [ui.tab, ui.field, ui.level || 0, ui.by].join('|'));
   window.__app = { D, st: () => st, reportSpec: o => reportSpec(o || { more: true }), evaluate: c => EV.get(c), evaluateUac: c => { ensureUac(); return UEV.get(c); }, ctx: () => cur(), render };
 }, () => {
   // (The data file didn't come: offline on a first visit, or the network failed.)

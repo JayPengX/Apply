@@ -83,8 +83,10 @@ function layoutIssues() {
 }
 
 // Words too close in colour to what is behind them (under 4.5:1, or 3:1 for big ones), and one-line words cut short.
-// A gradient counts as its hardest end. Runs in the page, in the theme it is showing.
+// A gradient counts as its hardest end. Runs in the page, in the theme it is showing, once what is moving has arrived.
 function hardToRead() {
+  document.getAnimations().forEach(a => { try { a.finish(); } catch (e) { /* one that never ends */ } });
+  document.querySelectorAll('.ticking').forEach(x => x.classList.remove('ticking'));
   const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), seen = new Map();
   const rgba = c => { if (!seen.has(c)) { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; seen.set(c, [d[0], d[1], d[2], d[3] / 255]); } return seen.get(c); };
   const over = (a, b) => [0, 1, 2].map(i => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);
@@ -100,6 +102,8 @@ function hardToRead() {
     for (let p = el; p; p = p.parentElement) {
       const c = getComputedStyle(p); faded *= Number(c.opacity);
       const own = c.backgroundImage.includes('gradient') ? c.backgroundImage.split(/,\s*(?=[a-z-]*gradient\()/).map(g => (g.match(/(?:rgba?|color|oklab|oklch)\([^()]*\)/g) || []).map(rgba)) : [];
+      const knob = getComputedStyle(p, '::before'); // (a switch's knob is a layer of its own behind the words)
+      if (knob.content !== 'none' && knob.zIndex === '-1') own.push([rgba(knob.backgroundColor)]);
       own.push([rgba(c.backgroundColor)]);
       const solid = own.findIndex(l => l.length && l.every(x => x[3] === 1));
       layers.push(...own.slice(0, solid < 0 ? own.length : solid + 1).filter(l => l.some(x => x[3])));
@@ -117,6 +121,40 @@ function hardToRead() {
 /** A saved state from before (or an invented one) that the page opens with. */
 const seed = (page, state) => page.addInitScript(s => { if (location.href !== 'about:blank' && localStorage.getItem('apply116-v1') === null) localStorage.setItem('apply116-v1', s); }, JSON.stringify(state));
 const SCORES = { 國: '12', 英: '15', 數B: '1', 社: '13' };
+
+scenario('what moves', async ok => {
+  const frames = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(document.getAnimations().map(a => a.effect.pseudoElement || a.effect.target.className))))));
+  const to = (page, sel) => page.evaluate(s => document.querySelector(s).click(), sel);
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    const { ctx, page, errors } = await newPage({ ...devices['iPhone 13'], reducedMotion });
+    await seed(page, { v: 1, ob: 1, scores: SCORES });
+    await page.goto(URL_);
+    await page.waitForSelector('#explore [data-by="s"]');
+    await page.waitForTimeout(900);
+    const n = await page.locator('.ans-n b').innerText();
+    await to(page, '[data-by="s"]');
+    const knob = await frames(page);
+    ok(reducedMotion === 'reduce' ? !knob.length : knob.includes('::before'), reducedMotion === 'reduce' ? 'nothing moves with 減少動態效果 on' : 'a switch\'s knob glides');
+    ok((await page.locator('.ans-n b').innerText()) === n, 'the number read is the real one all along');
+    // a fold: open, then shut, with or without motion
+    await to(page, '[data-tab="path"]');
+    await page.waitForSelector('#pathWhy');
+    await to(page, '#pathWhy summary');
+    await page.waitForSelector('#pathWhy[open] .pw-rows');
+    await page.waitForTimeout(400);
+    await to(page, '#pathWhy summary');
+    await page.waitForSelector('#pathWhy:not([open])', { state: 'attached' });
+    // a sheet: gone once closed, and the page under it takes taps at once
+    await page.click('#scorePill');
+    await page.waitForSelector('#ctxSheet[open]');
+    await to(page, '#ctxSheet [data-act="dlgClose"]');
+    await page.click('.bnav[data-tab="plan"]');
+    ok(await page.locator('#view-plan').isVisible(), 'a closed sheet is out of the way at once');
+    await page.waitForSelector('#ctxSheet', { state: 'hidden' });
+    ok(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
+    await ctx.close();
+  }
+});
 
 // (first: it waits for the quiz's own animation 48 times)
 scenario('興趣測驗 orders the 學群', async ok => {
@@ -199,7 +237,7 @@ scenario('a 模考 on the first screen, and looking around without scores', asyn
   await page.click('[data-act="obGo"]');
   await page.waitForSelector('.ans-n');
   const got = await page.evaluate(() => ({ m: window.__app.st().mocks, src: window.__app.st().src }));
-  ok(got.m.length === 1 && got.m[0].std.國.均標 === 12 && got.src === got.m[0].id && /二模/.test(await page.locator('#scorePill').innerText()), 'the 模考 is saved with its 五標 and in use');
+  ok(got.m.length === 1 && got.m[0].std.國.均標 === 12 && got.src === got.m[0].id && /第二次/.test(await page.locator('#scorePill').innerText()), 'the 模考 is saved with its 五標 and in use');
   ok(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await ctx.close();
 });
@@ -622,7 +660,7 @@ scenario('模考 and 分科', async ok => {
   const dd = await page.locator('#dBody').innerText();
   ok(dd.includes('翰林第三次') && /英文 均標\s*6 級分以上/.test(dd), 'and the 系 page says so');
   await page.click('#dClose');
-  ok(/三模/.test(await page.locator('#scorePill').innerText()), 'the scores at the top name the 模考');
+  ok(/三模|第三次/.test(await page.locator('#scorePill').innerText()), 'the scores at the top name the 模考');
   await page.click('#scorePill');
   await page.click('#ctxSheet .srccard[data-src="test"]');
   ok((await page.evaluate(() => window.__app.st().src)) === 'test' && (await need()).need === 8, 'and switch back to 學測級分 and the 115 五標');

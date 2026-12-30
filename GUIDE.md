@@ -21,7 +21,7 @@
 
 每一頁的上面都有兩個角：
 
-- **左上：現在用的成績**（例如「國10 英12 數B3 社11」，用模考時前面寫「三模」）。按一下換成績、改級分、新增模考、看模考進退步。
+- **最上面藍框的「換」：現在用的成績**（上面寫是學測級分還是哪次模考，下面是各科，例如「國10 英12 數B3 社11」）。按一下換成績、改級分、新增模考、看模考進退步。
 - **右上 ⋯**：Orbit Pass、時程與規則、升學顧問、興趣測驗、問題與建議、加到主畫面、外觀。
 
 **落點只分三組**：
@@ -203,6 +203,7 @@ npm run test:exams               # 瀏覽器逐份逐題打開檢查（圖片、
 ```
 src/logic.js     落點規則（純函式，瀏覽器與 Node 共用）
 src/app.js       介面
+src/motion.js    動畫（換頁、切換、長條、數字、收合；手機開「減少動態效果」就全部不動）
 src/exam.js      考古題（練習、模擬考、計分、錯題本；考卷用 <script> 載入 exams/<id>.js，下載後離線打開也能用）
 src/index.html   版面；build 時把 CSS、JS（esbuild 壓縮）和資料（gzip＋base64，頁面用 DecompressionStream 解開）內嵌進來
 src/vendor/      tiny-inflate（MIT）：沒有 DecompressionStream 的舊瀏覽器（iOS 16.4 以前）解資料用
