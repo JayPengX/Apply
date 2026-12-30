@@ -1,5 +1,5 @@
 # The old address (jaypengx.github.io/Apply-116/) on GitHub Pages: moved/, straight on to jaypengx.com/apply/
-# (Orbit-Showcase's deploy publishes the tool there from this repo's docs/).
+# (Orbit-Core's apply-site.yml publishes the tool there from this repo's docs/).
 name: The old address
 on:
   push:

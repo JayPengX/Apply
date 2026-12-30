@@ -1,4 +1,4 @@
-// The page, dist/index.html (also copied to docs/, which the Showcase deploy puts at jaypengx.com/apply/), with its
+// The page, dist/index.html (also copied to docs/, which Orbit-Core's apply-site.yml puts at jaypengx.com/apply/), with its
 // JS and CSS minified and inlined. The data is its own gzipped file named by its hash, docs/data/app-data.<hash>.gz
 // (the page unpacks it with DecompressionStream, or the bundled tiny-inflate on older browsers): a new build of the
 // code doesn't download the data again, nor new data the code, and the bytes aren't base64's third larger.
