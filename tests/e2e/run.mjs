@@ -915,6 +915,46 @@ scenario('考古題', async ok => {
 });
 
 // Jay 12-08: "Remove copy for AI, if someone has an orbit account with AI access just port the AI in … make AI useful".
+// Jay 12-30: "I log in to my orbit pass then the page just get stuck", "remind the user they can log in to orbit pass
+// or they will be confused their data is lost".
+scenario('signing in to the Orbit Pass: reminded where the data would be missed, and it comes back', async ok => {
+  const ctx = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' });
+  const host = 'http://localhost:4174';
+  await ctx.route(/^https?:/, async r => {
+    const u = new URL(r.request().url());
+    if (u.origin !== host) return r.abort();
+    // the Pass's frame: signed in at a tap, and hands back the data as the real one does
+    if (u.pathname.startsWith('/Orbit-Core/connect/')) return r.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><script>
+      const tool = parent.orbitSide;
+      window.orbitBridge = { async open() { tool.show(true); await tool.take(await tool.decode(parent.sessionStorage.getItem('pass'))); tool.said({ in: true, live: true, at: Date.now(), ai: '' }); tool.show(false); }, now() {} };
+      tool.said({ in: false, live: true, at: 0, ai: '' }); tool.ready();
+    <\/script>` });
+    const f = join(root, 'dist', decodeURIComponent(u.pathname.replace(/^\/apply\//, '')) || 'index.html');
+    try { return r.fulfill({ status: 200, path: f.endsWith('dist') ? join(f, 'index.html') : f }); } catch (e) { return r.fulfill({ status: 404 }); }
+  });
+  const page = await ctx.newPage();
+  await page.goto(host + '/apply/index.html');
+  await page.waitForSelector('#explore.ob-on .remind');
+  ok(/以前用過/.test(await page.locator('.remind').innerText()) && (await page.locator('.remind [data-act="passLater"]').count()) === 0, 'a first visit asks who has been here before');
+  // what the Pass holds, made by this page
+  await page.evaluate(async () => { const st = window.__app.st(), was = JSON.stringify(st); Object.assign(st.scores, { 國: '12', 英: '11', 社: '13' }); st.plan = ['001012', '001022']; st.at = 5; sessionStorage.setItem('pass', await window.orbitSide.payload()); Object.assign(st, JSON.parse(was)); });
+  await page.click('.remind [data-act="passOpen"]');
+  await page.waitForFunction(() => !document.querySelector('#explore.ob-on') && document.querySelector('.ans-n'));
+  ok((await page.evaluate(() => window.__app.st().plan.length)) === 2, 'signed in on a new device: the data is back and the first question is gone');
+  ok((await page.locator('.remind').count()) === 0 && await page.evaluate(() => document.querySelector('.pass-frame').hidden), 'signed in: no reminder, nothing over the page');
+  await page.click('[data-by="s"]');
+  ok(await page.waitForSelector('[data-school]').then(() => true, () => false), 'and the page answers a tap');
+  // signed out with data here: said on 校系 and 志願, put away once for both
+  await page.evaluate(() => window.orbitSide.said({ in: false, live: true, at: 0, ai: '' }));
+  ok(/只存在這個瀏覽器/.test(await page.locator('#xHead .remind').innerText()), 'signed out with data here: the reminder says where it is kept');
+  await page.click('#bottomnav [data-tab="plan"]');
+  ok((await page.locator('#plan .remind').count()) === 1, 'on 志願 too');
+  await page.click('#plan [data-act="passLater"]');
+  await page.click('#bottomnav [data-tab="explore"]');
+  ok((await page.locator('.remind').count()) === 0, 'put away on one, gone from both');
+  await ctx.close();
+});
+
 // A stand-in for the Pass's frame (Orbit-Core site/connect/: orbitBridge.ai asks the family's AI door).
 scenario('Orbit AI: 非選擇題 marked, 升學顧問 answers, nothing copied out', async ok => {
   // (no service worker here: its script is fetched past the page's routes, and nothing listens at this host; online.mjs tests it on a real server)

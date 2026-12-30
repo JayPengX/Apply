@@ -1133,6 +1133,14 @@ body.xfocus #main { padding-bottom: 0; }
 .orbit-pass:hover { transform: translateY(-1px); }
 .orbit-pass:focus-visible { outline: 2px solid #5e5ce6; outline-offset: 2px; }
 .orbit-pass img { flex: none; width: 48px; height: 48px; border-radius: 12px; box-shadow: 0 8px 20px -8px rgba(0,0,0,.6); }
+/* signed out: said where the data would be missed */
+.remind { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 20px; background: var(--surface); box-shadow: var(--edge); }
+.remind img { flex: none; border-radius: 9px; }
+.remind p { flex: 1; min-width: 0; line-height: 1.35; }
+.remind p b { display: block; font-size: 15px; font-weight: 600; }
+.remind p small { display: block; font-size: 13px; color: var(--text-2); }
+.remind .op-in { min-height: 40px; border: 0; white-space: nowrap; }
+.remind .icon-btn { flex: none; margin: 0 -6px 0 -8px; background: none; box-shadow: none; }
 .op-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .op-t b { font-size: 16px; font-weight: 700; letter-spacing: .01em; }
 .op-t small { font-size: 13px; line-height: 1.45; color: rgba(255,255,255,.74); }

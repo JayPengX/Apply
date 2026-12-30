@@ -438,6 +438,7 @@ loadAppData().then(D => {
   // locks stay there); it reads and hands back the data through window.orbitSide. The newer copy wins; the first
   // time a device that has data of its own meets a different copy on the Pass, the person chooses.
   const SIDE_MARK = 'apply116-pass';
+  const REMIND_OFF = 'apply116-pass-later';
   // The Orbit Pass's own mark (Orbit-Core site/brand/pass.svg, the one on the sign-in and jaypengx.com), inline so it
   // shows offline too. Jay 12-08: Orbit here as it looks on its own sign-in, not a plain row.
   const PASS_MARK = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 512 512%22 width=%22512%22 height=%22512%22%3E%3Cdefs%3E%3ClinearGradient id=%22pass-bg%22 x1=%220.15%22 y1=%220%22 x2=%220.6%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%2364748b%22/%3E%3Cstop offset=%220.5%22 stop-color=%22%231e293b%22/%3E%3Cstop offset=%221%22 stop-color=%22%23020617%22/%3E%3C/linearGradient%3E%3CradialGradient id=%22pass-hl%22 cx=%220.2%22 cy=%220.05%22 r=%220.75%22%3E%3Cstop offset=%220%22 stop-color=%22%23fff%22 stop-opacity=%220.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%23fff%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3Cfilter id=%22pass-sh%22 filterUnits=%22userSpaceOnUse%22 x=%220%22 y=%220%22 width=%22512%22 height=%22512%22%3E%3CfeDropShadow dx=%220%22 dy=%2210%22 stdDeviation=%2212%22 flood-color=%22%23000%22 flood-opacity=%220.3%22/%3E%3C/filter%3E%3C/defs%3E%3Crect width=%22512%22 height=%22512%22 rx=%22116%22 fill=%22url(%23pass-bg)%22/%3E%3Crect width=%22512%22 height=%22512%22 rx=%22116%22 fill=%22url(%23pass-hl)%22/%3E%3Cg transform=%22translate(0 0) scale(1)%22%3E%3Cpath d=%22M293.40 63.60 A196 196 0 0 1 338.83 78.36%22 fill=%22none%22 stroke=%22%23fff%22 stroke-opacity=%220.28%22 stroke-width=%2226%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M399.35 122.33 A196 196 0 0 1 427.43 160.98%22 fill=%22none%22 stroke=%22%23fff%22 stroke-opacity=%220.28%22 stroke-width=%2226%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M450.54 232.11 A196 196 0 0 1 450.54 279.89%22 fill=%22none%22 stroke=%22%23fff%22 stroke-opacity=%220.28%22 stroke-width=%2226%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M427.43 351.02 A196 196 0 0 1 399.35 389.67%22 fill=%22none%22 stroke=%22%23fff%22 stroke-opacity=%220.28%22 stroke-width=%2226%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M338.83 433.64 A196 196 0 0 1 293.40 448.40%22 fill=%22none%22 stroke=%22%23fff%22 stroke-opacity=%220.28%22 stroke-width=%2226%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M218.60 448.40 A196 196 0 0 1 173.17 433.64%22 fill=%22none%22 stroke=%22%23fff%22 stroke-opacity=%220.28%22 stroke-width=%2226%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M112.65 389.67 A196 196 0 0 1 84.57 351.02%22 fill=%22none%22 stroke=%22%23fff%22 stroke-opacity=%220.28%22 stroke-width=%2226%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M61.46 279.89 A196 196 0 0 1 61.46 232.11%22 fill=%22none%22 stroke=%22%23fff%22 stroke-opacity=%220.28%22 stroke-width=%2226%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M84.57 160.98 A196 196 0 0 1 112.65 122.33%22 fill=%22none%22 stroke=%22%23fff%22 stroke-opacity=%220.28%22 stroke-width=%2226%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M173.17 78.36 A196 196 0 0 1 218.60 63.60%22 fill=%22none%22 stroke=%22%23fff%22 stroke-opacity=%220.28%22 stroke-width=%2226%22 stroke-linecap=%22round%22/%3E%3Cg filter=%22url(%23pass-sh)%22%3E%3Cg transform=%22translate(128 128) scale(2)%22%3E%3Crect x=%2212%22 y=%2228%22 width=%22104%22 height=%2272%22 rx=%2214%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%2211%22/%3E%3Crect x=%2228%22 y=%2248%22 width=%2226%22 height=%2220%22 rx=%225%22 fill=%22%23f5c451%22/%3E%3Cpath d=%22M28 82 H76%22 stroke=%22%23fff%22 stroke-width=%229%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3C/g%3E%3C/g%3E%3C/svg%3E';
@@ -480,9 +481,15 @@ loadAppData().then(D => {
       listen: fn => listeners.add(fn),
       show,
       said(s) {
+        const turned = s.in !== pass.in;
         pass = s;
         try { localStorage.setItem(SIDE_MARK, s.in ? '1' : '0'); } catch (e) { /* storage blocked */ }
         if ($('#menu').open) renderMenu();
+        // signed in or out: the reminder to sign in goes, or comes back
+        if (turned) {
+          if (!s.in) try { localStorage.setItem(REMIND_OFF, '0'); } catch (e) { /* storage blocked */ }
+          if (ui.tab === 'explore' || ui.tab === 'plan') render();
+        }
       },
       async take(theirs) {
         const mine = hasData(st), same = bodyOf(sanitize(theirs)) === bodyOf(st);
@@ -494,6 +501,8 @@ loadAppData().then(D => {
           st = { ...sanitize(theirs), ...keep, paired: 1 };
           savedBody = bodyOf(st);
           ui.mf = null; ui.shown = {};
+          // the first visit's 你手上的成績是？ is answered: what came back has them
+          if (hasData(st)) { ui.obOn = false; st.ob = 1; }
           render();
         }
         try { localStorage.setItem(LS, JSON.stringify(st)); } catch (e) { /* storage blocked */ }
@@ -520,6 +529,17 @@ loadAppData().then(D => {
     const s = side.state;
     const line = s.in ? passLine() : '只存在這個瀏覽器。登入 Orbit Pass，換裝置也在。';
     return `<button type="button" class="orbit-pass${s.in ? ' in' : ''}" data-act="passOpen"><img src="${PASS_MARK}" alt="" width="48" height="48"><span class="op-t"><b>Orbit Pass</b><small>${s.in && !s.error && s.live !== false && s.at ? '<i class="op-dot" aria-hidden="true"></i>' : ''}${esc(line)}</small></span>${s.in ? `<svg class="i op-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>` : '<span class="op-in">登入</span>'}</button>`;
+  }
+  /**
+   * Signed out: a line that says so where the data would be missed (Jay 12-30: "remind the user they can log in to orbit
+   * pass or they will be confused their data is lost"). On a first visit it asks who has been here before and stays; with
+   * data here it can be put away, and is back after a sign-out.
+   */
+  function passRemindHTML() {
+    if (!side.online || side.state.in) return '';
+    const mine = hasData(st);
+    if (mine) try { if (localStorage.getItem(REMIND_OFF) === '1') return ''; } catch (e) { /* storage blocked: shown */ }
+    return `<div class="remind"><img src="${PASS_MARK}" alt="" width="36" height="36"><p><b>${mine ? '資料只存在這個瀏覽器' : '以前用過？'}</b><small>${mine ? '登入 Orbit Pass 就不會不見' : '登入 Orbit Pass，資料就會回來'}</small></p><button type="button" class="op-in" data-act="passOpen">登入</button>${mine ? `<button type="button" class="icon-btn" data-act="passLater" aria-label="先不要">${icon('x', 'sm')}</button>` : ''}</div>`;
   }
   /** Signed in: where this device stands with the Pass. */
   function passLine() {
@@ -1208,7 +1228,7 @@ loadAppData().then(D => {
     const seg = `<div class="segctl obseg" role="group" aria-label="成績來源">${[['mock', '模考'], ['test', '學測'], ['goal', '目標']].map(([k, l]) => `<button type="button" data-ob="${k}" aria-pressed="${at === k}">${l}</button>`).join('')}</div>`;
     const body = at === 'mock' && f ? mockFieldsHTML(f)
       : `<div class="sliders">${SCORE_KEYS.map(k => sliderHTML('slider', k, subj(k), L.val(st.scores, k) || 0, 15)).join('')}<div class="srow listen-row"><span class="srow-l" id="lab-listen">英聽</span>${listenHTML(st.scores.聽)}</div></div>`;
-    return `<section class="ob"><h1>你手上的成績是？</h1>${seg}<div class="sec ob-card" id="obCard">${body}</div>
+    return `<section class="ob">${passRemindHTML()}<h1>你手上的成績是？</h1>${seg}<div class="sec ob-card" id="obCard">${body}</div>
       <button class="btn primary block" type="button" data-act="obGo">看我能去哪</button><button class="textbtn" type="button" data-act="obDone">先逛校系</button></section>`;
   }
 
@@ -1448,7 +1468,7 @@ loadAppData().then(D => {
     $('#xFilters').innerHTML = nFilters();
     renderActive();
     keepFocus($('#explore'), () => {
-      $('#xHead').innerHTML = q ? '<h1 class="sr">搜尋校系</h1>' : field ? fieldHeadHTML(list, base) : answerHTML(base);
+      $('#xHead').innerHTML = q ? '<h1 class="sr">搜尋校系</h1>' : field ? fieldHeadHTML(list, base) : passRemindHTML() + answerHTML(base);
       $('#xBody').innerHTML = list ? (q ? `<p class="quiet">${fmtN(list.length)} 個系</p>${schoolHits(list)}` : all ? bySegHTML() : '') + sortBar(list.length) + groupsHTML(list) + leftOutHTML(hit) : bySegHTML() + (ui.by === 's' ? schoolsHTML(base) : (hasScores() ? '<p class="quiet">適合你成績的在前</p>' : '') + fieldsHTML(base));
     });
   }
@@ -2052,7 +2072,7 @@ loadAppData().then(D => {
       <div class="plan-act"><button class="btn primary" type="button" data-tab="prep">${icon('cal', 'sm')}準備清單</button><button class="btn" type="button" data-act="reportOpen">${icon('doc', 'sm')}報告</button></div>
       ${P.length ? `<div class="print-only">${calendarHTML(P)}</div>` : ''}`
       : `<div class="empty"><b>還沒有志願</b><p>在校系按 ＋，就會出現在這裡。</p><button class="btn primary" type="button" data-tab="explore">去看校系</button></div>`;
-    keepFocus($('#plan'), () => { $('#plan').innerHTML = head + body; });
+    keepFocus($('#plan'), () => { $('#plan').innerHTML = passRemindHTML() + head + body; });
   }
   /** 準備清單: the 志願's dates, what they still need from you, how each 二階 is scored. */
   function renderPrep() {
@@ -3191,6 +3211,7 @@ loadAppData().then(D => {
     csvPlan: () => download('apply116-plan.csv', csv(), 'text/csv;charset=utf-8'),
     printPlan: () => { const d = topDialog(); if (d) d.close(); setTab('plan'); setTimeout(() => window.print(), 60); },
     passOpen: () => side.open(),
+    passLater: () => { try { localStorage.setItem(REMIND_OFF, '1'); } catch (e) { /* storage blocked: back at the next opening */ } render(); toast('之後要登入，按右上角的 ⋯'); },
     reportOpen: () => openReport(),
     // Add to Home Screen, only when asked: the browser's own prompt where it has one (Chrome, Edge), else how
     install: () => {
