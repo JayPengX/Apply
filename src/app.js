@@ -154,6 +154,8 @@ loadAppData().then(D => {
   // pages opened from a place (or from a corner, which belongs to none)
   // how a list of 系 is ordered inside each group: [key, words, only 個人申請 has it, needs scores]
   const SORTS = [['hard', '難進的在前'], ['easy', '好進的在前'], ['safe', '最穩的在前', false, true], ['date', '甄試早的在前', true], ['quota', '名額多的在前'], ['sat', '學測佔比高的在前', true], ['satLow', '學測佔比低的在前', true], ['code', '同一所學校排一起']];
+  // where the schools are, for the 學校 view: north to south, then east and the islands
+  const AREAS = [['臺北', ['臺北市']], ['新北基隆', ['新北市', '基隆市']], ['桃竹苗', ['桃園市', '新竹市', '新竹縣', '苗栗縣']], ['中彰投', ['臺中市', '彰化縣', '南投縣']], ['雲嘉南', ['雲林縣', '嘉義市', '嘉義縣', '臺南市']], ['高屏', ['高雄市', '屏東縣']], ['東部離島', ['宜蘭縣', '花蓮縣', '臺東縣', '澎湖縣', '金門縣', '連江縣']]];
   const PARENT = { path: 'explore', prep: 'plan', boost: 'exam', scores: '', trend: '', guide: '' };
   const TABS = [...NAV.map(x => x[0]), ...Object.keys(PARENT)];
   const HASH_TAB = { ...Object.fromEntries(TABS.map(t => ['#' + t, t])), '#me': 'scores', '#mock': 'scores', '#practice': 'exam' };
@@ -572,7 +574,7 @@ loadAppData().then(D => {
   window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); ui.install = ev; });
   window.addEventListener('appinstalled', () => { ui.install = null; });
   // field: the 學群 open in 校系 ('*' all of them); q: the search; shown: rows drawn per group; y: where each place was scrolled to
-  const ui = { tab: '', field: '', by: 'g', q: '', list: 'all', shown: {}, fold: {}, dOpen: {}, y: {}, obSrc: 'mock', more: false, tryS: null, trySig: null, mf: null };
+  const ui = { tab: '', field: '', by: 'g', area: '', q: '', list: 'all', shown: {}, fold: {}, dOpen: {}, y: {}, obSrc: 'mock', more: false, tryS: null, trySig: null, mf: null };
 
   // ------------------------------------------------------------------ evaluation (cached until the scores in use change)
   let EV = new Map(), evSig = null;
@@ -1283,20 +1285,38 @@ loadAppData().then(D => {
   function fieldsHTML(base) {
     return `<ol class="flds">${groupFit(base).map(x => `<li><button type="button" class="fld" data-field="${esc(x.g)}"><span class="tile" style="${hue(lookOf(x.g))}">${glyph(lookOf(x.g))}</span><span class="fld-t"><b>${esc(x.g)}</b>${x.hol.length ? '<em>符合興趣</em>' : ''}</span>${countHTML(x)}</button></li>`).join('')}</ol>${quizTile()}`;
   }
-  /** The schools, the hardest to get into first (the median of their 系), whatever your scores. */
+  /** How hard a school is to get into: the median of its 系 in 115, whatever your scores (smaller = harder). */
   let schRank = null;
-  function schoolsHTML(base) {
+  function rankOf(sid) {
     if (!schRank) {
       schRank = new Map();
       const by = {};
       D.depts.forEach(d => { const t = L.cutTop(d, D.pct); if (t != null) (by[d.sid] = by[d.sid] || []).push(t); });
-      for (const [sid, v] of Object.entries(by)) { v.sort((a, b) => a - b); schRank.set(sid, v[Math.floor(v.length / 2)]); }
+      for (const [k, v] of Object.entries(by)) { v.sort((a, b) => a - b); schRank.set(k, v[Math.floor(v.length / 2)]); }
     }
+    return schRank.get(String(sid)) ?? 101;
+  }
+  /** One school as a tile: its 系 here, how many you have 把握 in. */
+  const schoolTile = ds => { const c = tally(ds); return `<li><button type="button" class="fld sc" data-school="${ds[0].sid}">${schBadge(ds[0])}<span class="fld-t"><b class="nm">${esc(sch(ds[0]).replace(/^國立/, ''))}</b><small>${hasScores() ? `有把握 <b class="num">${fmtN(c.good)}</b><i class="num">／${fmtN(c.n)}</i>` : `<b class="num">${fmtN(c.n)}</b> 個系`}</small></span></button></li>`; };
+  /** These 系 by school, the hardest school first. */
+  function bySchool(list) {
     const by = new Map();
-    base.forEach(d => { const k = String(d.sid); if (!by.has(k)) by.set(k, []); by.get(k).push(d); });
-    const xs = [...by].sort((a, b) => (schRank.get(a[0]) ?? 101) - (schRank.get(b[0]) ?? 101) || (a[0] < b[0] ? -1 : 1));
+    list.forEach(d => { const k = String(d.sid); if (!by.has(k)) by.set(k, []); by.get(k).push(d); });
+    return [...by].sort((a, b) => rankOf(a[0]) - rankOf(b[0]) || (a[0] < b[0] ? -1 : 1)).map(x => x[1]);
+  }
+  /** The schools by where they are, one area at a time if one is picked (a school with two campuses is in both, each with its own 系). */
+  function schoolsHTML(base) {
+    const xs = AREAS.map(([n, cs]) => [n, bySchool(base.filter(d => cs.includes(d.city)))]).filter(x => x[1].length);
     if (!xs.length) return '<div class="empty"><b>沒有符合的學校</b><button class="btn" type="button" data-act="resetFilters">清除篩選</button></div>';
-    return `<ol class="flds">${xs.map(([sid, ds]) => `<li><button type="button" class="fld" data-school="${sid}">${schBadge(ds[0])}<span class="fld-t"><b class="nm">${esc(sch(ds[0]).replace(/^國立/, ''))}</b></span>${countHTML(tally(ds))}</button></li>`).join('')}</ol>`;
+    const one = xs.some(x => x[0] === ui.area) ? ui.area : '';
+    return `<div class="chips areas" role="group" aria-label="地區">${[['', '全部'], ...xs.map(x => [x[0], x[0], x[1].length])].map(([k, t, n]) => `<button type="button" class="chip" data-area="${k}" aria-pressed="${k === one}">${t}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('')}</div>`
+      + xs.filter(x => !one || x[0] === one).map(([n, v]) => `<section class="grp"><h2>${n}<small>難進的在前</small></h2><ol class="flds">${v.map(schoolTile).join('')}</ol></section>`).join('');
+  }
+  /** The schools a search names (台大, 師範): a tap away, above their 系. */
+  function schoolHits(list) {
+    if (qTerms.length !== 1 || qTerms[0].length < 2) return '';
+    const xs = bySchool(list.filter(d => aliasesOf(d).some(a => a.includes(qTerms[0]))));
+    return xs.length ? `<ol class="flds">${xs.slice(0, 6).map(schoolTile).join('')}</ol>` : '';
   }
   const nFilters = () => { const n = filterCount(); return n ? `<span class="count">${n}</span>` : ''; };
   /** The head of what is open, a 學群 or a school: its own colour in the corner, how its 系 split. */
@@ -1429,7 +1449,7 @@ loadAppData().then(D => {
     renderActive();
     keepFocus($('#explore'), () => {
       $('#xHead').innerHTML = q ? '<h1 class="sr">搜尋校系</h1>' : field ? fieldHeadHTML(list, base) : answerHTML(base);
-      $('#xBody').innerHTML = list ? (q ? `<p class="quiet">${fmtN(list.length)} 個系</p>` : all ? bySegHTML() : '') + sortBar(list.length) + groupsHTML(list) + leftOutHTML(hit) : bySegHTML() + (ui.by === 's' ? '<p class="quiet">難進的學校在前</p>' + schoolsHTML(base) : (hasScores() ? '<p class="quiet">適合你成績的在前</p>' : '') + fieldsHTML(base));
+      $('#xBody').innerHTML = list ? (q ? `<p class="quiet">${fmtN(list.length)} 個系</p>${schoolHits(list)}` : all ? bySegHTML() : '') + sortBar(list.length) + groupsHTML(list) + leftOutHTML(hit) : bySegHTML() + (ui.by === 's' ? schoolsHTML(base) : (hasScores() ? '<p class="quiet">適合你成績的在前</p>' : '') + fieldsHTML(base));
     });
   }
   // ------------------------------------------------------------------ filters: one sheet
@@ -3228,6 +3248,7 @@ loadAppData().then(D => {
       if (ds.tab) { ev.preventDefault(); const d = topDialog(); if (d) d.close(); if (ds.tab === ui.tab && !ui.field) window.scrollTo({ top: 0, behavior: 'smooth' }); setTab(ds.tab); return; }
       if (ds.field) { setTab('explore', false, ds.field); return; }
       if (ds.school) { setTab('explore', false, '@' + ds.school); return; }
+      if (ds.area != null) { ui.area = ds.area === ui.area ? '' : ds.area; render(); return; }
       if (ds.by) { setBy(ds.by); return; }
       if (ds.see) { ui.fold[ds.see] = true; setBy('a'); const g = $(`[data-grp="${ds.see}"]`); if (g) g.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
       if (ds.fav) { toggleFav(ds.fav); return; }

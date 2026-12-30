@@ -242,6 +242,17 @@ scenario('one count everywhere, on both paths', async ok => {
     await page.click('[data-by="s"]');
     const each = await page.locator('[data-school] .num').evaluateAll(xs => xs.filter(x => x.tagName === 'B').reduce((n, x) => n + Number(x.textContent.replace(/,/g, '')), 0));
     ok(each === hero, `${path}: the schools add up to it too (${each})`);
+    // one area at a time: only its schools, and all of them together are the whole list
+    const areas = page.locator('[data-area]'), nTiles = await page.locator('[data-school]').count();
+    let sumTiles = 0;
+    for (let i = 1; i < await areas.count(); i++) {
+      await areas.nth(i).click();
+      const n = await page.locator('[data-school]').count(), said = Number(await areas.nth(i).locator('.n').innerText());
+      if (n !== said || await page.locator('#xBody .grp').count() !== 1) ok(false, `${path}: area ${i} says ${said}, shows ${n}`);
+      sumTiles += n;
+    }
+    ok(sumTiles === nTiles && nTiles > 60, `${path}: every school is in an area (${sumTiles} of ${nTiles})`);
+    await areas.first().click();
     const sc = page.locator('[data-school]').first(), scn = Number((await sc.locator('i.num').innerText()).replace(/\D/g, ''));
     await sc.click();
     ok(/^#s=\d+$/.test(await page.evaluate(() => location.hash)) && (await page.locator('.grp h2 .num').evaluateAll(xs => xs.reduce((n, x) => n + Number(x.textContent), 0))) === scn, `${path}: a school opens its ${scn} 系`);
@@ -318,6 +329,7 @@ scenario('scores, filters, search', async ok => {
     await page.fill('#q', q);
     ok(await page.waitForFunction(() => { const r = [...document.querySelectorAll('#xBody .row .sch')]; return r.length && r.every(x => x.textContent.trim() === '國立臺灣大學'); }, null, { timeout: 5000 }).then(() => true, () => false), `${q} finds only 國立臺灣大學`);
   }
+  ok(await page.locator('#xBody [data-school]').count() === 1, 'a search for a school puts the school itself first');
   await page.fill('#q', '臺灣大學 法律');
   await page.waitForFunction(() => /個系/.test(document.querySelector('#xBody .quiet')?.textContent || '') && /法律/.test(document.querySelector('#xBody .row .dn')?.textContent || ''));
   const why = await page.locator('details[data-grp="hard"] .row').first().innerText();
