@@ -1927,7 +1927,7 @@ loadAppData().then(D => {
     const used = new Set(G.flatMap(gs => gs.flatMap(x => x.codes)));
     const unused = Object.keys(REVIEW).filter(c => !used.has(c));
     const head = `<tr><th scope="col"><span class="sr">審查資料</span></th>${P.map((d, i) => `<th scope="col" title="${esc(sch(d) + ' ' + d.n)}"><span aria-hidden="true">${i + 1}</span><span class="sr">第 ${i + 1} 志願 ${esc(sch(d) + ' ' + d.n)}</span></th>`).join('')}<th scope="col" class="cnt">幾個要</th></tr>`;
-    const notes = P.map((d, i) => (d.rn || d.iv ? `<details class="fold"><summary>${icon('chevR', 'sm')}${i + 1}. ${esc(sch(d) + ' ' + d.n)}</summary>${d.rn ? `<div class="long"><b>審查資料說明</b>\n${esc(d.rn)}</div>` : ''}${d.iv ? `<div class="long"><b>甄試說明</b>\n${esc(d.iv)}</div>` : ''}</details>` : '')).join('');
+    const notes = P.map((d, i) => (d.rn || d.iv ? `<details class="fold"><summary>${icon('chevR', 'sm')}<span><small>${i + 1}. ${esc(sch(d))}</small>${nameHTML(d.n)}</span></summary>${d.rn ? `<div class="long"><b>審查資料說明</b>\n${esc(d.rn)}</div>` : ''}${d.iv ? `<div class="long"><b>甄試說明</b>\n${esc(d.iv)}</div>` : ''}</details>` : '')).join('');
     return `<section class="sec prep" id="prep">${hIcon('doc', '二階要準備什麼')}<p class="sub">總成績怎麼算、要交哪些審查資料</p>
       <ul class="facts">${facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>
       <h3 class="sec-h3">二階總成績怎麼組成</h3><ol class="cbars">${bars}</ol>
