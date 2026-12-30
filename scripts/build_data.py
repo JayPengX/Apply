@@ -1,6 +1,6 @@
 """Build the compact data file the app embeds: build/app-data.json
 
-Sources (see README "資料來源"):
+Sources (see GUIDE.md "資料來源"):
   data/source/departments_116.json   116 校系分則 (甄選會) + 115 一階篩選結果 (double-read, verified)
   data/official/*.json               parsed by scripts/parse_official.py from official CEEC / CAC files
 
