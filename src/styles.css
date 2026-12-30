@@ -483,6 +483,8 @@ html.pass-open, body:has(dialog[open]:not(.docked)) { overflow: hidden; }
 .mf-scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .mf-s { display: grid; grid-template-rows: auto 44px minmax(18px, auto); justify-items: center; min-width: 0; padding: 8px 6px 8px; border-radius: 20px; background: color-mix(in srgb, var(--c) var(--tint), var(--surface)); text-align: center; transition: background-color .15s; }
 .mf-s .k { font-size: 14px; font-weight: 600; }
+.mf-s:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mf-s :is(input, select):focus-visible { outline: none; }
 .mf-s :is(input, select) { width: 100%; height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; color: inherit; font-size: 32px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; text-align-last: center; -moz-appearance: textfield; appearance: textfield; }
 .mf-s input::-webkit-inner-spin-button { -webkit-appearance: none; }
 .mf-s input::placeholder { color: var(--text-3); font-weight: 400; }
