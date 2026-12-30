@@ -877,6 +877,34 @@
     if (c.minDiff === 0) return '每關都過，有一關剛好';
     return c.stages.length > 1 ? `每關都過，最少高 ${c.minDiff} 級分` : `比去年最低高 ${c.minDiff} 級分`;
   }
+  /**
+   * The same thing as one number for the front of a row: {n} how far from last year's line at the gate that decides it
+   * (tie: exactly on it at the last gate, where 同分 are compared), or {k} where there is no number: ok nothing to
+   * compare and through, no a 檢定 or a subject is missing, q nothing to go by.
+   */
+  function gapOf(d, e) {
+    const c = e.cmp;
+    if ((e.th && !e.th.ok) || !c) return { k: 'no' };
+    if (c.status === 'free') return { k: 'ok' };
+    if (c.status === 'arts' || !d.r115) return { k: 'q' };
+    if (e.tier === '難' && e.screenZero && e.screenZero.length) return { k: 'no' };
+    if (c.status === 'fail') {
+      if (c.missing && c.missing.length) return { k: 'no' };
+      // over last year's line, but fewer people get through this year
+      if (c.worst.res === 'short') return { k: bucketOf(e.tier) === 'near' ? 'q' : 'no' };
+      return { n: c.worst.diff };
+    }
+    if (c.status === 'unknown') return { k: 'q' };
+    if (c.status === 'maybe') return { n: c.stages.find(x => x.res === 'maybe').diff };
+    if (c.status === 'edge') return { n: 0, tie: true };
+    return c.minDiff == null ? { k: 'ok' } : { n: c.minDiff };
+  }
+  /** The same for a 分發 系組: 級分 a subject, on average. */
+  function gapOfUac(d, e) {
+    if (e.missing.length || e.thFail.length) return { k: 'no' };
+    if (e.arts || e.margin == null) return { k: 'q' };
+    return { n: Math.sign(e.margin) * Number(Math.abs(e.margin).toFixed(1)) || 0 };
+  }
   /** The same for a 分發 系組. e: evaluateUac()'s result. */
   function reasonLineUac(d, e) {
     const nm = k => AST_NAME[k] || SUBJ_NAME[k] || k;
@@ -896,6 +924,6 @@
     expected115, thresholdRisk, evaluate, chanceKey, cutTop, avgCut, satShare, targets, conflicts, fmtDay,
     splitTop, reviewGroups, stage2Kind, stage2, hasInterview, hasWritten, noVisit,
     AST, AST_NAME, AST_FROM, UAC_SAFE, UAC_REACH, gsat60, topAt, atTop, estimateAst, scores60, evaluateUac, uacSelectivity,
-    BUCKETS, bucketOf, shortParts, reasonLine, reasonLineUac,
+    BUCKETS, bucketOf, shortParts, reasonLine, reasonLineUac, gapOf, gapOfUac,
   };
 });

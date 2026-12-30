@@ -212,7 +212,7 @@ window.ExamUI = function (ctx) {
   function drawHome(root) {
     const e = ex(), s = sess();
     const subs = [...new Set(INDEX.map(p => p.subj))].sort((a, b) => SUBJ_ORDER.indexOf(a) - SUBJ_ORDER.indexOf(b));
-    if (!subs.includes(ui.qs)) ui.qs = subs[0];
+    if (!subs.includes(ui.qs)) ui.qs = '';
     // whole papers of the subject picked, newest first
     const papers = INDEX.filter(p => p.subj === ui.qs).sort((a, b) => b.y - a.y);
     const years = papers.map(p => { const h = e.hist[p.id] && e.hist[p.id][0]; return `<button type="button" class="xp-y" data-xpaper="${p.id}" aria-label="${p.y} ${KIND[p.kind]}${esc(short(p.subj))}">${p.y}${h ? `<small>${Math.round((h.g / (h.m || 1)) * 100)}%</small>` : ''}</button>`; }).join('');
@@ -222,21 +222,23 @@ window.ExamUI = function (ctx) {
     e.wrong.forEach(k => { const p = INDEX.find(x => x.id === k.split('#')[0]); if (p) wrongBy[p.subj] = (wrongBy[p.subj] || 0) + 1; });
     const tile = sj => {
       const a = e.acc[sj], pct = a && a[1] ? Math.round((a[0] / a[1]) * 100) : null;
-      return `<button type="button" class="xt${ui.qs === sj ? ' on' : ''}" data-xsubj="${esc(sj)}" aria-pressed="${ui.qs === sj}"><b>${esc(short(sj))}</b>${pct == null ? '' : `<small>答對 ${pct}%${wrongBy[sj] ? `・錯 ${wrongBy[sj]}` : ''}</small>`}</button>`;
+      const look = ctx.look(sj), on = ui.qs === sj;
+      return `<button type="button" class="xt${on ? ' on' : ''}" style="${look.css}" data-xsubj="${esc(sj)}" aria-expanded="${on}"><span class="tile">${look.svg}</span><b>${esc(short(sj))}</b><small>${pct == null ? '還沒練過' : `答對 ${pct}%${wrongBy[sj] ? `・錯 ${wrongBy[sj]}` : ''}`}</small></button>${on ? panel(look) : ''}`;
     };
+    // what a subject opens to, right under its tile: how many, which part, start, or a whole paper
+    const panel = look => `<section class="xq-panel" id="xqQuick" style="${look.css}">
+        <div class="segctl" role="group" aria-label="題數">${[10, 20, 40].map(n => `<button type="button" data-xqn="${n}" aria-pressed="${(ui.qn || 10) === n}">${n} 題</button>`).join('')}</div>
+        ${catChips(ui.qs)}
+        <button class="btn primary block xq-go" type="button" data-xact="quick">開始 ${esc(short(ui.qs))}${ui.cat ? '・' + esc(ui.cat) : ''} ${ui.qn || 10} 題</button>
+        ${papers.length ? `<div id="xPapers"><h3>整份考卷</h3><div class="xp-ys">${years}</div>
+        <label class="fcheck"><input type="checkbox" id="xOpen" ${e.open ? 'checked' : ''}> 包含非選擇題（Orbit AI 批改）</label></div>` : ''}</section>`;
     const gs = subs.filter(sj => INDEX.some(p => p.kind === 'gsat' && p.subj === sj)), as = subs.filter(sj => !gs.includes(sj));
-    root.innerHTML = `<header class="page-h"><div><h1>練習</h1></div></header>
-      ${resume}
+    root.innerHTML = `<h1 class="sr">練習</h1>
       ${ctx.homeTop ? ctx.homeTop() : ''}
-      <section class="sec xq-panel" id="xqQuick"><h2>選一科練</h2>
-        <p class="xt-lab">學測</p><div class="xtiles">${gs.map(tile).join('')}</div>
-        ${as.length ? `<p class="xt-lab">分科</p><div class="xtiles">${as.map(tile).join('')}</div>` : ''}
-        <div class="xq-set"><div class="segctl" role="group" aria-label="題數">${[10, 20, 40].map(n => `<button type="button" data-xqn="${n}" aria-pressed="${(ui.qn || 10) === n}">${n} 題</button>`).join('')}</div>
-        ${catChips(ui.qs)}</div>
-        <button class="btn primary block xq-go" type="button" data-xact="quick">開始 ${esc(short(ui.qs))}${ui.cat ? '・' + esc(ui.cat) : ''} ${ui.qn || 10} 題</button></section>
-      ${papers.length ? `<section class="sec" id="xPapers"><h2>${esc(short(ui.qs))}整份考卷</h2><div class="xp-ys">${years}</div>
-        <label class="fcheck"><input type="checkbox" id="xOpen" ${e.open ? 'checked' : ''}> 包含非選擇題（Orbit AI 批改）</label></section>` : ''}
-      <button class="xq-wrong" type="button" data-xact="wrong" ${e.wrong.length ? '' : 'disabled'}><b>錯題本</b><small>${e.wrong.length ? '答對就移出' : '答錯的題目會收進來'}</small><span class="num">${e.wrong.length}</span></button>
+      ${resume}
+      <h2 class="sec-t">學測</h2><div class="xtiles">${gs.map(tile).join('')}</div>
+      ${as.length ? `<h2 class="sec-t">分科</h2><div class="xtiles">${as.map(tile).join('')}</div>` : ''}
+      <button class="wide-tile xq-wrong" type="button" data-xact="wrong" ${e.wrong.length ? '' : 'disabled'}><span class="tile">${icon('x')}</span><span><b>錯題本</b><small>${e.wrong.length ? '答對就移出' : '答錯的題目會收進來'}</small></span><b class="num">${e.wrong.length}</b></button>
       <p class="hint xp-src">試題、答案、評分原則：大考中心（ceec.edu.tw），著作權屬大考中心，非營利使用。</p>`;
   }
 
@@ -398,11 +400,11 @@ window.ExamUI = function (ctx) {
     }).join('');
     const nOpen = s.qs.filter(k => { const [, q] = qOf(k); return q && q.type === 'open'; }).length;
     const pct = s.max ? Math.round((s.got / s.max) * 100) : 0;
-    const practice = s.mode === 'practice';
-    root.innerHTML = `<header class="page-h"><div><h1 class="hi">${icon('check')}<span>${esc(s.title)}</span></h1><p>${s.mode === 'full' ? '模擬考' : '練習'}・用時 ${fmtT(elapsed(s))}${s.dur ? `（限時 ${Math.round(s.dur / 60)} 分）` : ''}</p></div></header>
-      <section class="sec xres">${practice ? `<div class="xres-big"><b class="num">${s.nRight || 0}</b><span>／作答 ${s.nAns || 0} 題答對</span><small>${s.nAns ? Math.round(((s.nRight || 0) / s.nAns) * 100) + '%' : ''}</small></div><p class="sub">共 ${s.qs.length} 題${s.qs.length > (s.nAns || 0) ? `，${s.qs.length - (s.nAns || 0)} 題沒寫（不算分）` : ''}・作答的題目得 ${s.got}／${s.max} 分。</p>` : `<div class="xres-big"><b class="num">${s.got}</b><span>／${s.max} 分</span><small>${pct}%</small></div>`}
+    const practice = s.mode === 'practice', subjs = new Set(s.qs.map(k => qOf(k)[0].subj));
+    root.innerHTML = `<header class="page-h"><div><h1>${esc(s.title)}</h1><p>${s.mode === 'full' ? '模擬考' : '練習'}・用時 ${fmtT(elapsed(s))}${s.dur ? `（限時 ${Math.round(s.dur / 60)} 分）` : ''}</p></div></header>
+      <section class="hero xres" style="${subjs.size === 1 ? ctx.look([...subjs][0]).css : ''}">${practice ? `<div class="xres-big"><b class="num">${s.nRight || 0}</b><span>／作答 ${s.nAns || 0} 題答對</span><small>${s.nAns ? Math.round(((s.nRight || 0) / s.nAns) * 100) + '%' : ''}</small></div><p class="sub">共 ${s.qs.length} 題${s.qs.length > (s.nAns || 0) ? `，${s.qs.length - (s.nAns || 0)} 題沒寫（不算分）` : ''}・作答的題目得 ${s.got}／${s.max} 分。</p>` : `<div class="xres-big"><b class="num">${s.got}</b><span>／${s.max} 分</span><small>${pct}%</small></div>`}
         <p class="sub">${nOpen ? `另有 ${nOpen} 題非選擇題${s.qs.some(k => { const [, q] = qOf(k); const a = s.a[k.join('#')]; return q && q.type === 'open' && a && a.ai != null; }) ? '，有分數的已算進去' : '還沒有分數：逐題檢討裡可以用 Orbit AI 批改'}。` : ''}答錯的題目會放進錯題本。這是原始分數，不是級分。</p>
-        <div class="mv-act"><button class="btn primary sm" type="button" data-xrev="0">${icon('search', 'sm')}逐題檢討</button><button class="btn sm" type="button" data-xact="wrong" ${ex().wrong.length ? '' : 'disabled'}>錯題本（${ex().wrong.length}）</button><button class="btn sm" type="button" data-xact="home">回練習</button></div></section>
+        <div class="mv-act"><button class="btn hlbtn sm" type="button" data-xrev="0">${icon('search', 'sm')}逐題檢討</button><button class="btn sm" type="button" data-xact="wrong" ${ex().wrong.length ? '' : 'disabled'}>錯題本（${ex().wrong.length}）</button><button class="btn sm" type="button" data-xact="home">回練習</button></div></section>
       <section class="sec"><div class="tablewrap"><table class="xrt"><thead><tr><th>題</th><th>題型</th><th>你的答案</th><th>正確答案</th><th>得分</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
   }
 

@@ -454,6 +454,35 @@ test('every real 系 gets one group and one plain reason, whatever the scores', 
   }
 });
 
+test('the number in front of every real 系 says the same as its group and its reason', () => {
+  const cases = [S({ 國: 12, 英: 11, 數A: 9, 數B: 10, 社: 12, 自: 9 }), S({ 國: 15, 英: 15, 數A: 15, 數B: 15, 社: 15, 自: 15, 聽: 'A' }), S({ 國: 11, 英: 13, 數B: 6, 社: 12, 聽: 'A' }), S({ 國: 8, 社: 7 })];
+  for (const s of cases) for (const d of D.depts) {
+    const e = L.evaluate(d, s, O), g = L.gapOf(d, e), group = L.bucketOf(e.tier), why = L.reasonLine(d, e), at = `${d.c} ${group} ${JSON.stringify(g)} ${why}`;
+    if (g.k) {
+      assert.ok(g.k === { good: 'ok', hard: 'no', none: 'q' }[group] || (group === 'near' && g.k !== 'no'), at);
+      continue;
+    }
+    if (group === 'good') assert.ok(g.n >= 0, at);
+    if (group === 'hard') assert.ok(g.n < 0, at);
+    if (g.n < 0) assert.match(why, new RegExp(`差 ${-g.n} 級分`), at);
+    if (g.n > 0) assert.ok(why.includes(`高 ${g.n} 級分`) || /檢定很接近/.test(why), at);
+    if (g.n === 0) assert.match(why, /剛好|很接近/, at);
+  }
+});
+
+test('the number in front of every real 分發 系組 says the same as its group and its reason', () => {
+  for (const v of [60, 45, 30, 15]) {
+    const marks = Object.fromEntries([...new Set(U.depts.flatMap(d => d.use.map(x => x.k)))].map(k => [k, { v, lo: v, hi: v, kind: 'est' }]));
+    for (const d of U.depts) {
+      const e = L.evaluateUac(d, marks, S({ 國: 12, 英: 11, 數A: 9, 數B: 10, 社: 12, 自: 9 }), STD), g = L.gapOfUac(d, e), group = L.bucketOf(e.tier), why = L.reasonLineUac(d, e), at = `${d.c} ${v} ${group} ${JSON.stringify(g)} ${why}`;
+      if (g.k) { assert.equal(g.k, { hard: 'no', none: 'q' }[group], at); continue; }
+      if (group === 'good') assert.ok(g.n >= 0, at);
+      if (group === 'near' || group === 'hard') assert.ok(g.n <= 0, at);
+      assert.match(why, g.n ? new RegExp(`${g.n > 0 ? '多' : '差'} ${Math.abs(g.n).toFixed(1)} 級分`) : /差不多/, at);
+    }
+  }
+});
+
 test('the reason is the gate that decides: 檢定 first, then the worst stage', () => {
   const cut = [{ raw: '社會12', s: ['社'], v: 12 }];
   const d = dept({ sub: [sub('社', null, 3)], cut, mult: { 社: 3 } });

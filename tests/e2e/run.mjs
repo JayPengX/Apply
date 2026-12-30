@@ -82,6 +82,38 @@ function layoutIssues() {
   return [...new Set(out)];
 }
 
+// Words too close in colour to what is behind them (under 4.5:1, or 3:1 for big ones), and one-line words cut short.
+// A gradient counts as its hardest end. Runs in the page, in the theme it is showing.
+function hardToRead() {
+  const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), seen = new Map();
+  const rgba = c => { if (!seen.has(c)) { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; seen.set(c, [d[0], d[1], d[2], d[3] / 255]); } return seen.get(c); };
+  const over = (a, b) => [0, 1, 2].map(i => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);
+  const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const el = n.parentElement, text = n.textContent.trim();
+    if (!text || el.closest('[hidden], [aria-hidden="true"], :disabled, dialog:not([open]), details:not([open]) > :not(summary), script, style, svg, math') || !el.checkVisibility()) continue;
+    const s = getComputedStyle(el);
+    if (s.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) out.push(`cut "${text.slice(0, 16)}"`);
+    let faded = 1; const layers = [];
+    for (let p = el; p; p = p.parentElement) {
+      const c = getComputedStyle(p); faded *= Number(c.opacity);
+      const own = c.backgroundImage.includes('gradient') ? c.backgroundImage.split(/,\s*(?=[a-z-]*gradient\()/).map(g => (g.match(/(?:rgba?|color|oklab|oklch)\([^()]*\)/g) || []).map(rgba)) : [];
+      own.push([rgba(c.backgroundColor)]);
+      const solid = own.findIndex(l => l.length && l.every(x => x[3] === 1));
+      layers.push(...own.slice(0, solid < 0 ? own.length : solid + 1).filter(l => l.some(x => x[3])));
+      if (solid >= 0) break;
+    }
+    let backs = [[255, 255, 255, 1]];
+    for (const l of layers.reverse()) backs = l.flatMap(x => backs.map(b => over(x, b)));
+    const size = parseFloat(s.fontSize), need = size >= 24 || (size >= 18.6 && Number(s.fontWeight) >= 600) ? 3 : 4.5, ink = rgba(s.color);
+    const worst = Math.min(...backs.map(b => ratio(over([ink[0], ink[1], ink[2], ink[3] * faded], b), b)));
+    if (worst < need - 0.02) out.push(`${worst.toFixed(1)}:1 "${text.slice(0, 16)}"`);
+  }
+  return [...new Set(out)];
+}
+
 /** A saved state from before (or an invented one) that the page opens with. */
 const seed = (page, state) => page.addInitScript(s => { if (location.href !== 'about:blank' && localStorage.getItem('apply116-v1') === null) localStorage.setItem('apply116-v1', s); }, JSON.stringify(state));
 const SCORES = { 國: '12', 英: '15', 數B: '1', 社: '13' };
@@ -187,7 +219,7 @@ scenario('one count everywhere, on both paths', async ok => {
     await page.click('[data-field="*"]');
     ok((await num('[data-grp="good"] h2 .num')) === hero, `${path}: and what the list holds`);
     const sum = await page.locator('.grp h2 .num').evaluateAll(xs => xs.reduce((n, x) => n + Number(x.textContent.replace(/,/g, '')), 0));
-    ok(sum === (await num('.page-h p')), `${path}: the groups add up to the list (${sum})`);
+    ok(sum === (await num('.fhead p:not(.fhead-n)')), `${path}: the groups add up to the list (${sum})`);
     await page.click('#explore .backlink');
     const f = await page.locator('[data-field="法政"] .num').innerText();
     await page.click('[data-field="法政"]');
@@ -229,9 +261,9 @@ scenario('scores, filters, search', async ok => {
 
   // filters: each choice's count is what the list then holds
   const spOf = await page.evaluate(() => Object.fromEntries(window.__app.D.depts.map(d => [d.c, d.sp])));
-  const total = async () => Number(/共 ([\d,]+) 個/.exec(await page.locator('#explore .page-h p').innerText())[1].replace(/,/g, ''));
+  const total = async () => Number(/共 ([\d,]+) 個/.exec(await page.locator('#explore .fhead p:not(.fhead-n)').innerText())[1].replace(/,/g, ''));
   const listed = () => page.locator('.row[data-code]').evaluateAll(els => els.map(e => e.dataset.code));
-  await page.click('#explore .page-h [data-act="openFilters"]');
+  await page.click('#explore .topline [data-act="openFilters"]');
   await page.waitForSelector('#sheet[open]');
   await page.click('#fMore summary');
   await page.click('#sheetBody [data-sat="light"]');
@@ -240,7 +272,7 @@ scenario('scores, filters, search', async ok => {
   ok(shown.length > 0 && shown.every(c => spOf[c] <= 20) && (await page.locator('#activeFilters').innerText()).includes('學測佔二階 20% 以下'), `學測佔二階 20% 以下 keeps only those, and says so (${shown.length})`);
   await page.click('#activeFilters [data-sat="all"]');
   for (const k of ['noVisit', 'noInterview']) {
-    await page.click('#explore .page-h [data-act="openFilters"]');
+    await page.click('#explore .topline [data-act="openFilters"]');
     const chip = page.locator(`#sheetBody [data-st2="${k}"]`);
     if (!(await chip.isVisible())) await page.click('#fMore summary');
     const n = Number(await chip.locator('.n').innerText());
@@ -281,8 +313,8 @@ scenario('a 系, back, links', async ok => {
   await page.waitForSelector('#detail[open]');
   ok((await page.locator('#detail').boundingBox()).width <= 400, 'a 系 fills the phone');
   const heads = await page.locator('#dBody h3, #dBody .dfold summary b').allInnerTexts();
-  ok(heads.join() === '過得了嗎？,二階怎麼考,要準備什麼,日期和費用,學校規定', 'it answers in the order people ask: ' + heads.join(' → '));
-  ok((await page.locator('#dBody .dfold[open]').count()) === 0 && (await page.locator('#dBody .vd').count()) === 1 && (await page.locator('#dBody').innerText()).includes('去年最低'), 'the verdict and each gate are open, the rest folded');
+  ok(heads.join() === '一關一關看,二階怎麼考,要準備什麼,日期和費用,學校規定', 'it answers in the order people ask: ' + heads.join(' → '));
+  ok((await page.locator('#dBody .dfold[open]').count()) === 0 && /有把握|差一點|很難|沒有去年資料/.test(await page.locator('#dVerdict').innerText()) && (await page.locator('#dBody').innerText()).includes('去年最低'), 'the verdict and each gate are open, the rest folded');
   await page.click('[data-dfold="s2"] summary');
   const lead = (await page.locator('#dBody .s2lead').innerText()).replace(/\u00a0/g, ' ');
   ok(/學測佔二階總成績 [\d.]+%|二階總成績不計學測/.test(lead) && /約 [\d.]+ 取 1/.test(lead), '二階怎麼考 sums up the total and people per seat: ' + lead.slice(0, 40));
@@ -307,8 +339,7 @@ scenario('a 系, back, links', async ok => {
   await page.goto(URL_ + '#d=001012');
   await page.waitForSelector('#detail[open]');
   ok((await page.locator('#dTitle').innerText()) === '中國文學系', 'a link opens its 系');
-  const off = await page.evaluate(() => { const e = document.querySelector('#detail .sbadge'), r = e.getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(e); const t = g.getBoundingClientRect(); return Math.abs((t.left - r.left) - (r.right - t.right)); });
-  ok(off < 1.5, `the school badge's name is centred (${off.toFixed(1)}px off)`);
+  ok((await page.locator('#dSchool').innerText()).endsWith('大學') && (await page.locator('#dScroll').evaluate(e => e.scrollTop)) === 0, 'with its school on top');
   await page.click('#dClose');
   ok(await page.waitForFunction(() => !/#d=/.test(location.hash) && !document.querySelector('#view-explore').hidden, null, { timeout: 3000 }).then(() => true, () => false), 'closing it clears the link and leaves 校系');
   await page.goto(URL_ + '#f=' + encodeURIComponent('資訊'));
@@ -351,6 +382,7 @@ scenario('候選, 志願, 準備清單, 報告', async ok => {
   await page.click(`#planList [data-down="${codes[0]}"]`);
   ok((await page.locator('#planList [data-code]').nth(1).getAttribute('data-code')) === codes[0], '調整: move down');
   const third = await page.locator('#planList [data-code]').nth(2).getAttribute('data-code');
+  await page.locator('#planList').evaluate(e => e.scrollIntoView({ block: 'center' }));
   const h = await page.locator(`#planList [data-drag="${third}"]`).boundingBox(), top = await page.locator('#planList [data-code]').first().boundingBox();
   await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
   await page.mouse.down();
@@ -547,10 +579,15 @@ scenario('模考 and 分科', async ok => {
 for (const [label, width] of [['390', 390], ['320', 320]]) scenario(`every screen fits a ${label} phone`, async ok => {
   const { ctx, page, errors } = await newPage({ ...devices['iPhone 13'], viewport: { width, height: width === 390 ? 664 : 568 }, screen: { width, height: width === 390 ? 844 : 640 } });
   await page.goto(URL_);
+  await page.addStyleTag({ content: '*, ::before, ::after { transition: none !important; animation: none !important; }' });
   const look = async name => {
     await page.waitForTimeout(120);
     const bad = await page.evaluate(layoutIssues);
-    ok(!bad.length, `${name}` + (bad.length ? ' — ' + bad.slice(0, 5).join(' | ') : ''));
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme);
+      bad.push(...(await page.evaluate(hardToRead)).map(x => `${theme} ${x}`));
+    }
+    ok(!bad.length, `${name}` + (bad.length ? ' — ' + bad.slice(0, 8).join(' | ') : ''));
   };
   await page.waitForSelector('.ob');
   await look('first open: 模考');
@@ -565,7 +602,7 @@ for (const [label, width] of [['390', 390], ['320', 320]]) scenario(`every scree
   await look('校系');
   await page.click('[data-field="法政"]');
   await look('a 學群');
-  await page.click('#explore .page-h [data-act="openFilters"]');
+  await page.click('#explore .topline [data-act="openFilters"]');
   await page.click('#fMore summary');
   await look('篩選');
   await page.click('#sheetDone');
@@ -603,7 +640,7 @@ scenario('dark mode', async ok => {
   await page.waitForSelector('#guide h1');
   const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   const dark = await bg();
-  ok(dark === 'rgb(0, 0, 0)', 'dark follows the system ' + dark);
+  ok(dark === 'rgb(12, 13, 16)', 'dark follows the system ' + dark);
   await menu(page, '[data-theme="light"]');
   ok((await bg()) !== dark && (await page.locator('#menu').evaluate(d => d.open)), '外觀 switches to light, the menu stays');
   await ctx.close();
@@ -659,7 +696,7 @@ scenario('after the year is over', async ok => {
   ok(/116 學年度的申請和分發都結束了/.test(await page.locator('#explore').innerText()), '校系 says 116 is over');
   await page.clock.setFixedTime(new Date('2027-03-01T10:00:00+08:00'));
   await page.evaluate(() => window.__app.render());
-  ok(!/都結束了/.test(await page.locator('#explore').innerText()) && /還有/.test(await page.locator('.ans-next').innerText()), 'and while it runs, the next date');
+  ok(!/都結束了/.test(await page.locator('#explore').innerText()) && /\d+ 天/.test(await page.locator('.ans button.fig').innerText()), 'and while it runs, the next date');
   ok(errors.length === 0, 'no console errors');
   await ctx.close();
 });
@@ -755,7 +792,7 @@ scenario('the old address forwards, fresh', async ok => {
 scenario('考古題', async ok => {
   const { ctx, page, errors } = await newPage(devices['iPhone 13']);
   await page.goto(URL_ + '#exam');
-  await page.waitForSelector('#exam .xp-y');
+  await page.waitForSelector('#exam [data-xsubj]');
   // the subject first, then its years: every paper is reachable, never all 67 at once
   const reach = await page.evaluate(() => {
     const ids = new Set(), each = [];
@@ -851,7 +888,7 @@ scenario('Orbit AI: 非選擇題 marked, 升學顧問 answers, nothing copied ou
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('apply116-v1', JSON.stringify({ v: 1, scores: { 國: '13', 英: '12', 數B: '11', 社: '13' }, plan: ['001012', '001022'], ex: { open: true } })); } });
   await page.goto(host + '/apply/index.html#exam');
-  await page.waitForSelector('#exam .xp-y');
+  await page.waitForSelector('#exam [data-xsubj]');
   await paper(page, 'ast-111-bio');
   await page.click('#xMode [data-xact="practice"]');
   await page.waitForSelector('#exam .xo-b, #exam #xText');

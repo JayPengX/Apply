@@ -33,8 +33,8 @@
 <meta name="twitter:description" content="輸入學測、模考或目標分數，個人申請和分發入學的落點一眼看懂。">
 <meta name="twitter:image" content="https://jaypengx.com/apply/share/x.jpg?v=__V_x.jpg__">
 <meta name="twitter:image:alt" content="大學選系：申請＋分發，落點一眼看懂">
-<meta name="theme-color" content="#f2f4f8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eff2f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0d10" media="(prefers-color-scheme: dark)">
 <script>try{var t=(JSON.parse(localStorage.getItem('apply116-v1'))||{}).theme;if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <style>/*__CSS__*/</style>
 </head>
@@ -78,55 +78,54 @@
 <nav class="bottomnav" id="bottomnav" aria-label="主要功能"></nav>
 
 <dialog class="drawer" id="detail" aria-labelledby="dTitle">
-  <div class="d-head">
-    <span class="d-badge" id="dBadge"></span>
-    <div><p class="d-school" id="dSchool"></p><h2 id="dTitle"></h2><p class="d-meta" id="dMeta"></p></div>
-    <button class="icon-btn" id="dClose" type="button" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+  <div class="d-bar" id="dBar"><p id="dSchool"></p><button class="icon-btn" id="dClose" type="button" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="d-scroll" id="dScroll" tabindex="-1">
+    <header class="hero d-head" id="dHead"><h2 id="dTitle"></h2><p class="d-meta" id="dMeta"></p><div class="d-vd" id="dVerdict"></div></header>
+    <div class="d-body" id="dBody"></div>
   </div>
-  <div class="d-body" id="dBody"></div>
   <div class="d-foot" id="dFoot"></div>
 </dialog>
 
 <dialog class="sheet" id="sheet" aria-labelledby="sheetTitle">
-  <div class="sheet-h"><h2 id="sheetTitle">篩選</h2><button class="icon-btn" id="sheetClose" type="button" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="sheet-h"><h2 id="sheetTitle" tabindex="-1" autofocus>篩選</h2><button class="icon-btn" id="sheetClose" type="button" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   <div class="sheet-b" id="sheetBody"></div>
   <div class="sheet-f"><button class="btn" id="sheetReset" type="button">重設</button><button class="btn primary" id="sheetDone" type="button">看結果</button></div>
 </dialog>
 
 <dialog class="sheet quiz" id="quiz" aria-labelledby="qTitle">
-  <div class="sheet-h"><h2 id="qTitle">興趣測驗</h2><button class="icon-btn" id="qClose" type="button" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="sheet-h"><h2 id="qTitle" tabindex="-1" autofocus>興趣測驗</h2><button class="icon-btn" id="qClose" type="button" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   <div class="sheet-b" id="qBody"></div>
 </dialog>
 
 <template id="qrTpl"><!--__QR__--></template>
 <dialog class="sheet move" id="report" aria-labelledby="rpTitle">
-  <div class="sheet-h"><h2 id="rpTitle">完整報告</h2><button class="icon-btn" type="button" data-act="repClose" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="sheet-h"><h2 id="rpTitle" tabindex="-1" autofocus>完整報告</h2><button class="icon-btn" type="button" data-act="repClose" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   <div class="sheet-b" id="rpBody"></div>
 </dialog>
 
 <dialog class="sheet" id="advisor" aria-labelledby="advTitle">
-  <div class="sheet-h"><h2 id="advTitle">升學顧問</h2><button class="icon-btn" type="button" data-act="advClose" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="sheet-h"><h2 id="advTitle" tabindex="-1" autofocus>升學顧問</h2><button class="icon-btn" type="button" data-act="advClose" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   <div class="sheet-b" id="advBody"></div>
   <form class="adv-form" id="advForm"><textarea id="advQ" rows="1" maxlength="300" placeholder="問你的志願、成績或接下來怎麼做" aria-label="問題"></textarea><button class="btn primary" type="submit">問</button></form>
 </dialog>
 
 <dialog class="sheet move" id="move" aria-labelledby="mvTitle">
-  <div class="sheet-h"><h2 id="mvTitle">大學選系</h2><button class="icon-btn" type="button" data-act="moveCancel" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="sheet-h"><h2 id="mvTitle" tabindex="-1" autofocus>大學選系</h2><button class="icon-btn" type="button" data-act="moveCancel" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   <div class="sheet-b" id="mvBody"></div>
 </dialog>
 
 <dialog class="sheet move" id="xMode" aria-labelledby="xmTitle">
-  <div class="sheet-h"><h2 id="xmTitle">怎麼寫這份考卷？</h2><button class="icon-btn" type="button" data-xact="modeClose" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="sheet-h"><h2 id="xmTitle" tabindex="-1" autofocus>怎麼寫這份考卷？</h2><button class="icon-btn" type="button" data-xact="modeClose" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   <div class="sheet-b" id="xmBody"></div>
 </dialog>
 
 <dialog class="sheet move" id="ctxSheet" aria-labelledby="ctxTitle">
-  <div class="sheet-h"><h2 id="ctxTitle">用哪次成績</h2><button class="icon-btn" type="button" data-act="dlgClose" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="sheet-h"><h2 id="ctxTitle" tabindex="-1" autofocus>用哪次成績</h2><button class="icon-btn" type="button" data-act="dlgClose" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   <div class="sheet-b" id="ctxBody"></div>
 </dialog>
 
 <dialog class="sheet move" id="menu" aria-labelledby="mnTitle">
-  <div class="sheet-h"><h2 id="mnTitle">更多</h2><button class="icon-btn" type="button" data-act="dlgClose" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="sheet-h"><h2 id="mnTitle" tabindex="-1" autofocus>更多</h2><button class="icon-btn" type="button" data-act="dlgClose" aria-label="關閉"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   <div class="sheet-b" id="menuBody"></div>
 </dialog>
 

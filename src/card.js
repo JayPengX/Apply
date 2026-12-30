@@ -11,16 +11,14 @@
   'use strict';
   const W = 1080, M = 56, P = 40, IN = W - 2 * M;
   const FONT = '"PingFang TC","Heiti TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",system-ui,sans-serif';
-  const NUM = '"Digits",' + FONT;
   const C = {
-    page: '#eef1f6', card: '#ffffff', ink: '#13233b', text: '#1c2433', muted: '#5b6578', faint: '#8a93a3', line: '#e3e7ee',
-    brand: '#1d3f8f', brand2: '#4f7fe0', lime: '#e4f45a', limeInk: '#3d4a00',
-    t: { 穩: '#1b7f45', 適中: '#2f6bd0', 衝: '#e5a00d', 難: '#d23a3a', 不符: '#8b95a3', 無資料: '#7a5cd6' },
-    tOn: { 穩: '#fff', 適中: '#fff', 衝: '#111418', 難: '#fff', 不符: '#111418', 無資料: '#fff' },
-    tBg: { 穩: '#e3f2e9', 適中: '#e6eefb', 衝: '#fcf1d8', 難: '#fbe6e5', 不符: '#eceef2', 無資料: '#efeafc' },
-    state: { bad: '#d23a3a', warn: '#e5a00d', ok: '#1b7f45', info: '#2f6bd0' },
+    page: '#eff2f8', card: '#ffffff', ink: '#13203a', text: '#13203a', muted: '#46536b', faint: '#5b677d', line: '#dfe4ee',
+    brand: '#2a56c4', brand2: '#1c3d8e',
+    // the four groups, in the colours the pages give them
+    t: { 穩: '#15803d', 適中: '#15803d', 衝: '#b45309', 難: '#c42b2e', 不符: '#c42b2e', 無資料: '#7456cf' },
+    tBg: { 穩: '#e0f3e7', 適中: '#e0f3e7', 衝: '#fdf0d6', 難: '#fbe6e6', 不符: '#fbe6e6', 無資料: '#efeafc' },
+    state: { bad: '#c42b2e', warn: '#b45309', ok: '#15803d', info: '#2a56c4' },
   };
-  const SIG = { 穩: 5, 適中: 4, 衝: 3, 難: 2, 不符: 1, 無資料: 0 };
 
   // ---- text: CJK breaks anywhere, a run of Latin letters or digits stays whole, no line starts with ，。、
   const NO_START = /^[，。、；：！？）」』%]/;
@@ -38,7 +36,7 @@
     if (line.trim()) lines.push(line.trimEnd());
     return lines;
   }
-  const font = (w, s, num) => `${w} ${s}px ${num ? NUM : FONT}`;
+  const font = (w, s) => `${w} ${s}px ${FONT}`;
   function rr(ctx, x, y, w, h, r) {
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
@@ -78,20 +76,12 @@
     ctx.fillStyle = '#13233b';
     for (const m of svg.matchAll(/M(\d+) (\d+)h1v1h-1z/g)) ctx.fillRect(x + m[1] * u, y + m[2] * u, Math.ceil(u), Math.ceil(u));
   }
-  // the 落點's signal: five dots, as many filled as it is safe
-  function sig(ctx, x, cy, tier, r, on) {
-    for (let i = 0; i < 5; i++) {
-      ctx.beginPath(); ctx.arc(x + r + i * (r * 2 + 4), cy, r, 0, Math.PI * 2);
-      if (i < SIG[tier]) { ctx.fillStyle = on; ctx.fill(); } else { ctx.strokeStyle = on; ctx.globalAlpha = 0.55; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1; }
-    }
-    return 5 * (r * 2 + 4) - 4;
-  }
+  // the group a 志願 is in, in its colour
   function pill(ctx, x, y, tier, name, size) {
     ctx.font = font(700, size);
-    const r = size * 0.22, sw = 5 * (r * 2 + 4) - 4, w = ctx.measureText(name).width + sw + size * 1.3, h = size * 1.75;
+    const w = ctx.measureText(name).width + size * 1.3, h = size * 1.75;
     ctx.fillStyle = C.t[tier]; rr(ctx, x - w, y, w, h, h / 2); ctx.fill();
-    sig(ctx, x - w + size * 0.55, y + h / 2, tier, r, C.tOn[tier]);
-    ctx.fillStyle = C.tOn[tier]; ctx.textBaseline = 'middle'; ctx.fillText(name, x - w + size * 0.55 + sw + size * 0.3, y + h / 2 + 1); ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(name, x - w + size * 0.65, y + h / 2 + 1); ctx.textBaseline = 'alphabetic';
     return { w, h };
   }
 
@@ -107,14 +97,13 @@
     // header band
     op(ctx => {
       const g = ctx.createLinearGradient(0, 0, W, 340);
-      g.addColorStop(0, '#0f2552'); g.addColorStop(0.55, C.brand); g.addColorStop(1, C.brand2);
+      g.addColorStop(0, '#3863cf'); g.addColorStop(0.5, C.brand); g.addColorStop(1, C.brand2);
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, 340);
       ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.beginPath(); ctx.arc(W - 80, 40, 240, 0, Math.PI * 2); ctx.fill();
       mark(ctx, M, 72, 120);
-      ctx.fillStyle = '#fff'; ctx.font = font(800, 58); ctx.fillText(spec.title, M + 150, 128);
-      ctx.fillStyle = C.lime; ctx.fillRect(M + 150, 146, 120, 8);
-      ctx.fillStyle = 'rgba(255,255,255,.82)'; ctx.font = font(500, 30); ctx.fillText(spec.sub, M + 150, 200);
-      ctx.fillStyle = 'rgba(255,255,255,.62)'; ctx.font = font(500, 26); ctx.fillText('大學選系 · jaypengx.com/apply', M, 290);
+      ctx.fillStyle = '#fff'; ctx.font = font(700, 58); ctx.fillText(spec.title, M + 150, 128);
+      ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.font = font(500, 30); ctx.fillText(spec.sub, M + 150, 180);
+      ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = font(500, 26); ctx.fillText('大學選系 · jaypengx.com/apply', M, 290);
     });
     y = 340 + 32;
     cut();
@@ -124,7 +113,7 @@
       let h = P;
       const parts = [];
       if (title) {
-        parts.push((ctx, yy) => { ctx.fillStyle = C.lime; rr(ctx, M + P, yy + P - 2, 10, 36, 5); ctx.fill(); ctx.fillStyle = C.ink; ctx.font = font(800, 38); ctx.fillText(title, M + P + 26, yy + P + 30); });
+        parts.push((ctx, yy) => { ctx.fillStyle = C.ink; ctx.font = font(700, 38); ctx.fillText(title, M + P, yy + P + 30); });
         h += 52;
         if (opts.sub) {
           m.font = font(500, 26);
@@ -149,12 +138,12 @@
       if (tiles.length) {
         tiles.forEach((f, i) => parts.push((ctx, yy) => {
           const x = M + P + i * (tw + 20), top = yy + at;
-          ctx.fillStyle = i ? '#f3f5f9' : '#f4f9d0'; rr(ctx, x, top, tw, 170, 24); ctx.fill();
-          ctx.fillStyle = i ? C.ink : C.limeInk; ctx.font = font(800, 76, true); ctx.fillText(f.n, x + 26, top + 92);
+          ctx.fillStyle = i ? '#f3f5fa' : C.tBg.穩; rr(ctx, x, top, tw, 184, 24); ctx.fill();
+          ctx.fillStyle = i ? C.ink : C.t.穩; ctx.font = font(700, 76); ctx.fillText(f.n, x + 26, top + 92);
           ctx.fillStyle = C.muted; ctx.font = font(600, 24);
           wrap(ctx, f.label, tw - 48).slice(0, 2).forEach((l, j) => ctx.fillText(l, x + 26, top + 130 + j * 30));
         }));
-        h += 170 + 28;
+        h += 184 + 28;
       }
       if (spec.verdict) {
         m.font = font(600, 28);
@@ -169,7 +158,7 @@
           spec.plan.forEach((d, i) => {
             const x = M + P + i * (seg + 6), top = yy + at2 + 46;
             ctx.fillStyle = C.t[d.tier]; rr(ctx, x, top, seg, 64, 14); ctx.fill();
-            ctx.fillStyle = C.tOn[d.tier]; ctx.font = font(800, 26, true); ctx.textAlign = 'center'; ctx.fillText(String(i + 1), x + seg / 2, top + 30);
+            ctx.fillStyle = '#fff'; ctx.font = font(700, 26); ctx.textAlign = 'center'; ctx.fillText(String(i + 1), x + seg / 2, top + 30);
             ctx.font = font(600, 20); ctx.fillText(d.tierName, x + seg / 2, top + 54); ctx.textAlign = 'left';
           });
         });
@@ -185,7 +174,7 @@
         spec.plan.forEach((d, i) => {
           const top = at + h, nameW = IN - 2 * P - 92 - 260;
           if (i) cuts.push(y + top); // a PDF page may break between two 志願, never inside one
-          m.font = font(800, 34);
+          m.font = font(700, 34);
           const nl = wrap(m, d.name, nameW);
           const chips = [d.gap && { t: d.gap, c: C.tBg[d.gapTier || '適中'], f: C.t[d.gapTier || '適中'] }, d.top && { t: d.top, c: '#f3f5f9', f: C.text }, d.due && { t: d.due, c: '#f3f5f9', f: C.text }, d.need && { t: d.need, c: '#fbe6e5', f: '#ad2a2a' }].filter(Boolean);
           // chips flow in rows
@@ -205,10 +194,10 @@
           parts.push((ctx, yy) => {
             const t0 = yy + top;
             if (i) { ctx.fillStyle = C.line; ctx.fillRect(M + P, t0, IN - 2 * P, 2); }
-            ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(M + P + 30, t0 + 62, 30, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#fff'; ctx.font = font(800, 30, true); ctx.textAlign = 'center'; ctx.fillText(String(i + 1), M + P + 30, t0 + 73); ctx.textAlign = 'left';
+            ctx.fillStyle = C.t[d.tier]; rr(ctx, M + P, t0 + 32, 60, 60, 18); ctx.fill();
+            ctx.fillStyle = '#fff'; ctx.font = font(700, 30); ctx.textAlign = 'center'; ctx.fillText(String(i + 1), M + P + 30, t0 + 73); ctx.textAlign = 'left';
             ctx.fillStyle = C.muted; ctx.font = font(700, 26); ctx.fillText(d.school, M + P + 92, t0 + 44);
-            ctx.fillStyle = C.ink; ctx.font = font(800, 34); nl.forEach((l, j) => ctx.fillText(l, M + P + 92, t0 + 88 + j * 44));
+            ctx.fillStyle = C.ink; ctx.font = font(700, 34); nl.forEach((l, j) => ctx.fillText(l, M + P + 92, t0 + 88 + j * 44));
             pill(ctx, W - M - P, t0 + 30, d.tier, d.tierName, 26);
             let cy = t0 + 40 + nl.length * 44 + 18;
             ctx.font = font(600, 24);
@@ -224,12 +213,11 @@
     if (spec.scores.length) {
       card('成績', (parts, at) => {
         const cols = 3, gap = 16, cw = (IN - 2 * P - (cols - 1) * gap) / cols, ch = 150;
-        const tone = { hi: ['#e3f2e9', '#0f6b3a'], mid: ['#e6eefb', '#1f55ad'], lo: ['#f3f5f9', '#56606e'] };
         spec.scores.forEach((s, i) => parts.push((ctx, yy) => {
-          const x = M + P + (i % cols) * (cw + gap), top = yy + at + Math.floor(i / cols) * (ch + gap), [bg, fg] = tone[s.tone] || tone.lo;
-          ctx.fillStyle = bg; rr(ctx, x, top, cw, ch, 22); ctx.fill();
-          ctx.fillStyle = fg; ctx.font = font(700, 26); ctx.fillText(s.name, x + 22, top + 40);
-          ctx.font = font(800, s.v ? 56 : 34, !!s.v); ctx.fillText(s.v || '沒考', x + 22, top + 100);
+          const x = M + P + (i % cols) * (cw + gap), top = yy + at + Math.floor(i / cols) * (ch + gap);
+          ctx.fillStyle = s.c || '#f3f5fa'; ctx.globalAlpha = s.c ? 0.1 : 1; rr(ctx, x, top, cw, ch, 22); ctx.fill(); ctx.globalAlpha = 1;
+          ctx.fillStyle = s.c || C.muted; ctx.font = font(700, 26); ctx.fillText(s.name, x + 22, top + 40);
+          ctx.font = font(700, s.v ? 56 : 34); ctx.fillText(s.v || '沒考', x + 22, top + 100);
           if (s.note) { ctx.font = font(600, 22); ctx.fillStyle = C.muted; ctx.fillText(wrap(ctx, s.note, cw - 40)[0] || '', x + 22, top + 134); }
         }));
         return Math.ceil(spec.scores.length / cols) * (ch + gap) - gap;
@@ -268,7 +256,7 @@
         ctx.fillStyle = C.ink; ctx.font = font(700, 28); ctx.fillText(wrap(ctx, r.label, lw - 12)[0] || '', M + P, top + 40);
         ctx.fillStyle = '#eef1f6'; rr(ctx, M + P + lw, top + 18, bw, 26, 13); ctx.fill();
         ctx.fillStyle = C.brand2; rr(ctx, M + P + lw, top + 18, Math.max(26, bw * Math.min(1, r.share)), 26, 13); ctx.fill();
-        ctx.fillStyle = C.text; ctx.font = font(700, 26, true); ctx.textAlign = 'right'; ctx.fillText(r.figure, W - M - P, top + 40); ctx.textAlign = 'left';
+        ctx.fillStyle = C.text; ctx.font = font(700, 26); ctx.textAlign = 'right'; ctx.fillText(r.figure, W - M - P, top + 40); ctx.textAlign = 'left';
       }));
       return rows.length * 64 - 10;
     }, { sub });
@@ -289,7 +277,7 @@
               const t0 = yy + t;
               ctx.fillStyle = C.t[r.tier]; ctx.beginPath(); ctx.arc(M + P + 10, t0 + 26, 10, 0, Math.PI * 2); ctx.fill();
               ctx.fillStyle = C.ink; ctx.font = font(600, 28); ctx.fillText(wrap(ctx, r.name, IN - 2 * P - 220)[0] || '', M + P + 36, t0 + 36);
-              if (r.top) { ctx.fillStyle = C.muted; ctx.font = font(600, 24, true); ctx.textAlign = 'right'; ctx.fillText(r.top, W - M - P, t0 + 36); ctx.textAlign = 'left'; }
+              if (r.top) { ctx.fillStyle = C.muted; ctx.font = font(600, 24); ctx.textAlign = 'right'; ctx.fillText(r.top, W - M - P, t0 + 36); ctx.textAlign = 'left'; }
             });
             h += 54;
           });
@@ -310,8 +298,8 @@
       ctx.fillStyle = C.ink; ctx.fillRect(0, top, W, 330);
       qr(ctx, spec.qr, M + 14, top + 58, 200);
       const tx = M + 270;
-      ctx.fillStyle = '#fff'; ctx.font = font(800, 40); ctx.fillText('用大學選系做你自己的報告', tx, top + 110);
-      ctx.fillStyle = C.lime; ctx.font = font(800, 40); ctx.fillText('jaypengx.com/apply', tx, top + 170);
+      ctx.fillStyle = '#fff'; ctx.font = font(700, 40); ctx.fillText('用大學選系做你自己的報告', tx, top + 110);
+      ctx.fillStyle = '#fff'; ctx.font = font(700, 40); ctx.fillText('jaypengx.com/apply', tx, top + 170);
       ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.font = font(500, 26); ctx.fillText('免費、不用註冊，輸入成績就看得到落點。', tx, top + 222);
       mark(ctx, tx, top + 252, 44); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = font(600, 24); ctx.fillText('大學選系 · Orbit', tx + 58, top + 282);
     });
@@ -320,7 +308,7 @@
   }
 
   async function fonts() {
-    try { await Promise.race([document.fonts.load(font(800, 40, true), '0123'), new Promise(r => setTimeout(r, 800))]); } catch (e) { /* drawn in the system face */ }
+    try { await Promise.race([document.fonts.load(font(700, 40), '0123'), new Promise(r => setTimeout(r, 800))]); } catch (e) { /* drawn in the system face */ }
   }
   async function canvasOf(spec) {
     await fonts();

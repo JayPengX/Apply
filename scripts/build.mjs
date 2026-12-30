@@ -19,9 +19,7 @@ const js = (p, name) => {
   if (/<\/script/i.test(out)) throw new Error(name + ' contains </script');
   return out;
 };
-// the digits-only display face (scripts/font_digits.py) is inlined, so the page needs no font download
-const digits = 'data:font/woff2;base64,' + readFileSync(join(root, 'src/vendor/digits.woff2')).toString('base64');
-const css = transformSync(r('src/styles.css'), { loader: 'css', minify: true, target }).code.split('__DIGITS__').join(digits);
+const css = transformSync(r('src/styles.css'), { loader: 'css', minify: true, target }).code;
 const gz = gzipSync(readFileSync(join(root, 'build/app-data.json')), { level: 9 });
 const dataFile = `data/app-data.${createHash('sha256').update(gz).digest('hex').slice(0, 12)}.gz`;
 mkdirSync(join(root, 'docs/data'), { recursive: true });
