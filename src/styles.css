@@ -644,20 +644,46 @@ html.pass-open, body:has(dialog[open]:not(.docked)) { overflow: hidden; }
 /* a subject picked here is one to leave out: its colour goes, and it is struck through */
 /* 學測 → 分科: where each number comes from */
 .fcard h3 small { display: block; font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--text-2); }
-.ast-r { display: grid; gap: 8px; min-width: 0; }
+.dfold > summary > b:only-of-type + .i { margin-left: auto; }
+.ast-top { display: flex; align-items: center; justify-content: space-between; min-height: 24px; font-size: 14px; color: var(--text-2); }
+.ast-top .textbtn { min-height: 24px; padding-block: 0; }
 .ast-l { display: grid; grid-template-columns: 56px auto minmax(0, 1fr); align-items: center; gap: 6px; color: var(--text-3); }
-.ast-t { display: grid; place-content: center; justify-items: center; width: 56px; height: 56px; line-height: 1.15; }
+.ast-t { display: grid; place-content: center; justify-items: center; width: 56px; height: 64px; line-height: 1.15; }
+.ast-t small { font-size: 11px; font-weight: 500; }
+.ast-to .opt { min-height: 64px; }
 .ast-t i { font-style: normal; font-size: 12px; font-weight: 600; }
 .ast-t b { font-size: 20px; font-weight: 700; }
 .ast-to { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .ast-to .opt:only-child { grid-column: 1 / -1; }
 .ast-to .opt[aria-pressed="false"] b { color: var(--text-2); text-decoration: line-through 2px; }
+.fcard h3 .textbtn { margin-left: auto; flex: none; font-size: 14px; }
+.ast-in { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.ast-in label { display: grid; justify-items: center; gap: 1px; min-width: 0; padding: 8px 2px; border-radius: 14px; background: var(--surface-3); color: var(--text); font-size: 13px; font-weight: 600; cursor: text; }
+.ast-in label.set { background: linear-gradient(160deg, var(--c), var(--c2)); color: #fff; }
+.ast-in input { appearance: textfield; -moz-appearance: textfield; width: 100%; height: 34px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 24px; font-weight: 700; text-align: center; }
+.ast-in input::-webkit-inner-spin-button, .ast-in input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.ast-in input::placeholder { color: var(--text-2); opacity: 1; }
+.ast-in input:focus { outline: 0; }
+.ast-in label:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ast-in small { font-size: 12px; font-weight: 500; }
+.ast-in .bad small { color: var(--bad); }
+.ast-rest { display: grid; gap: 12px; }
+.ob-h { font-size: 17px; font-weight: 600; }
+.ob-h small { margin-left: 6px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.ast-in + .ob-h { margin-top: 20px; }
+.ob-h + .ast-in { margin-top: 10px; }
+/* the scores a path is judged on, on its card in 哪條路 */
+.lane-s { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font-size: 14px; font-weight: 600; text-align: left; }
+.lane-s .tile { place-content: center; width: 36px; height: 40px; }
+.lane-s .tile i { font-style: normal; font-size: 11px; font-weight: 600; line-height: 13px; }
+.lane-s .tile b { font-size: 16px; font-weight: 700; line-height: 18px; }
+.lane.hero .lane-s .tile { background: rgba(6, 14, 52, .34); }
+.lane-sn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lane-s .sp-s { margin-right: auto; }
+@media (max-width: 400px) { .lane-s:has(.tile:nth-child(5)) .lane-sn { display: none; } }
 .ast-g { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 15px; color: var(--text-2); }
 .ast-g i { font-style: normal; font-weight: 600; }
 .ast-g b { color: var(--text); font-weight: 700; }
-.ast-act { display: flex; align-items: center; gap: 16px; }
-.ast-b { display: flex; border: 0; border-radius: 12px; background: rgba(4, 12, 40, .28); color: #fff; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin-top: 10px; padding: 10px 14px; font-size: 14px; text-align: left; }
-.ast-how { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
 .skips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .skips .tile { width: 100%; height: 46px; padding: 0; border: 0; font-size: 15px; font-weight: 700; white-space: nowrap; }
 .skips .tile[aria-pressed="true"] { background: var(--surface-3); color: var(--text-2); text-decoration: line-through 2px; }
@@ -757,15 +783,6 @@ html.pass-open, body:has(dialog[open]:not(.docked)) { overflow: hidden; }
 .ttable th[scope="row"] small { display: block; font-size: 12px; color: var(--text-3); font-weight: 500; }
 .ttable td b { font-size: 17px; font-weight: 600; margin-right: 4px; vertical-align: middle; }
 .ttable td .lvb { vertical-align: middle; }
-.ars { display: grid; gap: 6px; margin-top: 14px; }
-.ar { display: grid; grid-template-columns: 5.2em auto minmax(0,1fr) auto; align-items: center; gap: 6px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
-.ar:first-child { border-top: 0; }
-.ak { font-weight: 700; font-size: 15px; white-space: nowrap; }
-.av { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex-wrap: wrap; }
-.av b { font-size: 16px; }
-.av small { font-size: 12px; color: var(--text-3); }
-.av input { width: 4.2em; min-height: 36px; font-size: 16px; text-align: center; }
-.alv { font-size: 12px; font-weight: 700; color: var(--text-2); background: var(--surface-2); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 @media (max-width: 719px) {
   .score-panel { padding: 14px; }
   .hb { grid-template-columns: minmax(0,1fr) 4.2em; gap: 4px 10px; }
@@ -779,11 +796,6 @@ html.pass-open, body:has(dialog[open]:not(.docked)) { overflow: hidden; }
 @media (max-width: 760px) {
   .hb { grid-template-columns: minmax(0,1fr) auto; gap: 6px 12px; }
   .hb .l { grid-column: auto; }
-}
-@media (max-width: 600px) {
-  .ar { grid-template-columns: 5.2em minmax(0,1fr); }
-  .ar .segctl { justify-self: start; }
-  .ar .av { grid-column: 2; }
 }
 
 /* ---------------------------------------------------------------- what a 系 asks */
@@ -1424,3 +1436,11 @@ body.xfocus #main { padding-bottom: 0; }
   .row, .slot, .cal > li { break-inside: avoid; }
   .tile, .six i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+/* 分科 can be seven or eight subjects: the tiles alone, narrower */
+@media (max-width: 600px) {
+  .spill.most { gap: 4px; }
+  .most .sp-s { gap: 3px; }
+  .spill.most .tile { width: 30px; border-radius: 10px; }
+  .most .sp-n span { display: none; }
+}
+@media (max-width: 360px) { .spill.most .tile { width: 25px; } .spill.most .tile b { font-size: 15px; } .spill.most .tile i { font-size: 10px; } }

@@ -269,8 +269,9 @@ loadAppData().then(D => {
     quiz: [],
     // 學習歷程 the student already has (審查資料 codes B–Q; A 修課紀錄 comes from the 資料庫)
     have: [],
-    // 分科: which subjects you will take and how to score them ({數甲: 'e' (estimate) | '0'–'60'}); null = follow 學測
-    ast: null,
+    // 分科, a score of its own: 'link' = worked out from the 學測 or 模考 in use (astPick: {數乙: 1 | 0}, what you will take
+    // where it is not what goes with your 學測), 'own' = typed (ast: {歷: '0'–'60'}, a target or the real one)
+    astSrc: 'link', astPick: null, ast: null,
     ob: 0,
   });
   /** 五標 tables: {國: {頂標: 13, …}, …}. A custom one (e.g. a 模考's) must have every level as 1–15 級分. */
@@ -398,6 +399,13 @@ loadAppData().then(D => {
     if (s.ast && typeof s.ast === 'object') {
       out.ast = {};
       for (const k of L.AST) { const v = s.ast[k]; if (v === 'e' || (/^\d{1,2}$/.test(v) && +v <= 60)) out.ast[k] = v; }
+    }
+    if (s.astPick && typeof s.astPick === 'object') for (const k of L.AST) if (s.astPick[k] === 0 || s.astPick[k] === 1) (out.astPick = out.astPick || {})[k] = s.astPick[k];
+    if (['link', 'own'].includes(s.astSrc)) out.astSrc = s.astSrc;
+    // (until 12-31 one list held both: all estimates = what you will take, any number = your own)
+    else if (out.ast) {
+      if (Object.values(out.ast).some(v => v !== 'e')) out.astSrc = 'own';
+      else { out.astPick = Object.fromEntries(L.AST.map(k => [k, out.ast[k] ? 1 : 0])); out.ast = null; }
     }
 
     return out;
@@ -843,7 +851,7 @@ loadAppData().then(D => {
   const noteHTML = (kind, html) => `<div class="note ${kind}">${icon(kind === 'warn' ? 'alert' : 'info')}<div>${html}</div></div>`;
   function focusKey(el) {
     if (!el || !el.dataset) return null;
-    for (const a of ['slider', 'try', 'ob', 'src', 'list', 'gsel', 'hol', 'astmode', 'astv', 'path', 'qans', 'have', 'field', 'region', 'own', 'cat', 'sat', 'st2', 'skip', 'combo', 'listen', 'more', 'fav', 'plan', 'up', 'down', 'act', 'open', 'uopen']) {
+    for (const a of ['slider', 'try', 'ob', 'src', 'list', 'gsel', 'hol', 'sc', 'ctxpane', 'asrc', 'astpick', 'astv', 'path', 'qans', 'have', 'field', 'region', 'own', 'cat', 'sat', 'st2', 'skip', 'combo', 'listen', 'more', 'fav', 'plan', 'up', 'down', 'act', 'open', 'uopen']) {
       if (el.dataset[a] != null) return `[data-${a}="${CSS.escape(el.dataset[a])}"]`;
     }
     return el.id ? '#' + CSS.escape(el.id) : null;
@@ -1110,19 +1118,20 @@ loadAppData().then(D => {
     const scope = scopeDepts(), us = uScope(), p = pathCompare(scope, us), [verdict, side1] = pathVerdict(p);
     const nm = x => `${esc(schShort(x))} ${esc(x.n)}`;
     const lead = side1 === 'uac' ? 'uac' : 'app';
+    // each path says which scores it is judged on; a tap changes them
+    const uses = (pane, xs, name) => `<button type="button" class="lane-s" data-act="ctxOpen" data-ctx="${pane}" aria-label="用${esc(name)}：${xs.map(x => x[0] + ' ' + x[1]).join('、')}。換成績"><span class="sp-s">${xs.map(([l, v, h]) => `<span class="tile" style="${h}"><i>${l}</i><b class="num">${v}</b></span>`).join('')}</span><span class="lane-sn">${esc(name)}</span>${icon('chevR', 'sm')}</button>`;
+    const c0 = cur(), used = { app: uses('test', SCORE_KEYS.filter(k => L.val(c0.thS, k) != null).map(k => [ABBR[k], L.val(c0.thS, k), hue(SUBJ_LOOK[k])]), c0.mock ? c0.mock.n.replace('學測模擬考', '模考') : '學測級分'), uac: uses('ast', astVals(astPlan()).map(([k, v]) => [uAbbr(k), v, astHue(k)]), astOwn() ? '分科成績' : '分科估計') };
     const lane = (k, t, sub, list, f, best) => {
       const n = tally(list, f);
-      return `<section class="lane ${k === lead ? 'hero' : 'sec'}"><h2>${t}</h2><p class="sub">${sub}</p><p class="lane-n"><b class="num">${fmtN(n.good)}</b> 個有把握</p>${barHTML(n, t)}${best.length ? `<p class="lane-b">最難進的：${best.map(nm).join('、')}</p>` : ''}<button class="btn" type="button" data-path="${k}" data-go="explore">看這些系</button></section>`;
+      return `<section class="lane ${k === lead ? 'hero' : 'sec'}"><h2>${t}</h2><p class="sub">${sub}</p>${used[k]}<p class="lane-n"><b class="num">${fmtN(n.good)}</b> 個有把握</p>${barHTML(n, t)}${best.length ? `<p class="lane-b">最難進：${best.slice(0, 2).map(nm).join('、')}</p>` : ''}<button class="btn" type="button" data-path="${k}" data-go="explore">看這些系</button></section>`;
     };
     keepFocus(el, () => {
       el.innerHTML = `${head}<p class="path-v">${esc(verdict)}</p>${pathSlipHTML(p)}${scopeLabel() ? `<p class="quiet">只算：${esc(scopeLabel())}</p>` : ''}
-      <div class="lanes">${lane('app', '個人申請', '這裡算的是過一階，後面還有審查和面試。3 月底知道一階。', scope, tierOf, p.aBest)}${hasAst() ? lane('uac', '分發入學', '學測＋分科加權，不用面試。7/10 考、8/13 放榜。', us, uTier, p.uBest)
-        : `<section class="sec lane"><h2>分發入學</h2><p class="sub">學測＋分科加權，不用面試。</p><button class="btn primary" type="button" data-act="astEdit">選要考的分科</button></section>`}</div>
-      ${astCardHTML()}
-      ${hasAst() ? `<p class="quiet">只有申請有把握的 ${fmtN(p.aOnly.length)} 個系，只有分發有把握的 ${fmtN(p.uOnly.length)} 個系組。</p>
-      <details class="dfold" id="pathWhy" ${ui.whyOpen ? 'open' : ''}><summary><b>為什麼兩條路不一樣？</b><span>哪一科影響最大</span>${icon('chevD', 'sm')}</summary><div class="dfold-b">${ui.whyOpen ? pathWhyHTML(scope, us) : ''}</div></details>` : ''}
-      <details class="dfold"><summary><b>可以兩條都走嗎？</b><span>可以，多半先試申請</span>${icon('chevD', 'sm')}</summary><div class="dfold-b"><p>申請先試，沒上或不滿意再拚分科。申請錄取了想改考分科，要在 6/13 前聲明放棄。</p></div></details>
-      <details class="dfold"><summary><b>你排在考生的哪裡</b><span>學測和分科，一科一科看</span>${icon('chevD', 'sm')}</summary><div class="dfold-b">${standHTML()}<p class="hint">學測科目比 115 分發考生，分科比 115 分科考生；「約」是估計。</p></div></details>`;
+      <div class="lanes">${lane('app', '個人申請', '過一階的機會，之後還有面試', scope, tierOf, p.aBest)}${hasAst() ? lane('uac', '分發入學', '不用面試，7/10 考分科', us, uTier, p.uBest)
+        : `<section class="sec lane"><h2>分發入學</h2><p class="sub">不用面試，7/10 考分科</p><button class="btn primary" type="button" data-act="astEdit">選要考的分科</button></section>`}</div>
+      ${hasAst() ? `<details class="dfold" id="pathWhy" ${ui.whyOpen ? 'open' : ''}><summary><b>為什麼兩條路不一樣？</b>${icon('chevD', 'sm')}</summary><div class="dfold-b">${ui.whyOpen ? pathWhyHTML(scope, us) : ''}</div></details>` : ''}
+      <details class="dfold"><summary><b>可以兩條都走嗎？</b>${icon('chevD', 'sm')}</summary><div class="dfold-b"><p>申請先試，沒上或不滿意再拚分科。申請錄取了想改考分科，要在 6/13 前聲明放棄。</p></div></details>
+      <details class="dfold"><summary><b>你排在考生的哪裡</b>${icon('chevD', 'sm')}</summary><div class="dfold-b">${standHTML()}<p class="hint">學測科目比 115 分發考生，分科比 115 分科考生；「約」是估計。</p></div></details>`;
     });
   }
   /** Each 學群 in a list of 系: how many there are, how many you have 把握, the subjects it looks at, the hardest you reach.
@@ -1196,11 +1205,12 @@ loadAppData().then(D => {
     const el = $('#scores'), m = srcMock();
     keepFocus(el, () => {
       if (ui.mf) { el.innerHTML = backHTML() + mockFormHTML(); return; }
+      const seg = U ? `<div class="segctl fseg scseg" role="group" aria-label="哪一種成績">${[['test', '學測'], ['ast', '分科']].map(([k, l]) => `<button type="button" data-sc="${k}" aria-pressed="${(ui.sc || 'test') === k}">${l}</button>`).join('')}</div>` : '';
+      if (U && ui.sc === 'ast') { el.innerHTML = `${backHTML()}${seg}<header class="page-h"><div><h1>分科成績</h1></div></header>${astPageHTML()}`; return; }
       const has = hasScores(), good = has ? tally(exploreBase()).good : 0;
-      el.innerHTML = `${backHTML()}<header class="page-h"><div><h1>${m ? esc(mName(m)) : '學測級分'}</h1><p>${m ? `${mdText(m.d)}・${esc(stdSource(m))}` : `填目標或正式成績，標是${stdName()}。`}</p></div>
+      el.innerHTML = `${backHTML()}${seg}<header class="page-h"><div><h1>${m ? esc(mName(m)) : '學測級分'}</h1><p>${m ? `${mdText(m.d)}・${esc(stdSource(m))}` : `填目標或正式成績，標是${stdName()}。`}</p></div>
           ${m ? `<span class="sec-act"><button class="btn" type="button" data-mockedit="${m.id}">${icon('edit', 'sm')}修改</button></span>` : ''}</header>
         ${m ? mockViewHTML(m) : `<section class="sec score-panel" id="scorePanel">${scoreEditor()}</section>`}
-        ${U && has && (isUac() || ui.astShow) ? astEditorHTML() : ''}
         ${has && !ui.obOn ? `<button class="btn primary block" type="button" data-tab="explore">看 ${fmtN(good)} 個有把握的系</button>` : ''}
         ${m ? `<button class="textbtn danger" type="button" data-mockdel="${m.id}">刪除這次模考</button>` : ''}`;
     });
@@ -1211,9 +1221,9 @@ loadAppData().then(D => {
   /** The first screen: one question, answered, then straight to 校系. */
   function onboardHTML() {
     const at = ui.obSrc, f = ui.mf;
-    const seg = `<div class="segctl obseg" role="group" aria-label="成績來源">${[['mock', '模考'], ['test', '學測'], ['goal', '目標']].map(([k, l]) => `<button type="button" data-ob="${k}" aria-pressed="${at === k}">${l}</button>`).join('')}</div>`;
+    const seg = `<div class="segctl obseg" role="group" aria-label="成績來源">${[['mock', '模考'], ['test', '學測'], ...(U ? [['ast', '分科']] : []), ['goal', '目標']].map(([k, l]) => `<button type="button" data-ob="${k}" aria-pressed="${at === k}">${l}</button>`).join('')}</div>`;
     const body = at === 'mock' && f ? mockFieldsHTML(f)
-      : `<div class="sliders">${SCORE_KEYS.map(k => sliderHTML('slider', k, subj(k), L.val(st.scores, k) || 0, 15)).join('')}<div class="srow listen-row"><span class="srow-l" id="lab-listen">英聽</span>${listenHTML(st.scores.聽)}</div></div>`;
+      : `${at === 'ast' ? `<h3 class="ob-h">分科 <small>0–60，沒考的空著</small></h3>${astFieldsHTML()}<h3 class="ob-h">學測 <small>分發也算學測</small></h3>` : ''}<div class="sliders">${SCORE_KEYS.map(k => sliderHTML('slider', k, subj(k), L.val(st.scores, k) || 0, 15)).join('')}<div class="srow listen-row"><span class="srow-l" id="lab-listen">英聽</span>${listenHTML(st.scores.聽)}</div></div>`;
     return `<section class="ob">${passRemindHTML()}<h1>你手上的成績是？</h1>${seg}<div class="sec ob-card" id="obCard">${body}</div>
       <button class="btn primary block" type="button" data-act="obGo">看我能去哪</button><button class="textbtn" type="button" data-act="obDone">先逛校系</button></section>`;
   }
@@ -1276,10 +1286,10 @@ loadAppData().then(D => {
   const overHTML = () => (todayISO() > TIMELINE[TIMELINE.length - 1][1] ? noteHTML('info', '<b>116 學年度的申請和分發都結束了。</b>下一屆的校系、門檻和日期，等新的招生簡章公布後更新；你存的資料都會留著。') : '');
   /** The hero: how many 系 are within reach on this path, how all of them split (a tap opens that group), and the next dates. */
   function answerHTML(base) {
-    const c = tally(base), nx = nextDates(), ask = !hasScores() ? ['你能去哪些系？', 'obStart', '輸入成績'] : isUac() && !hasAst() ? ['分發要加考分科', 'astEdit', '選要考的科目'] : null;
+    const c = tally(base), nx = nextDates(), ask = !hasScores() ? (isUac() && st.ast ? ['分發也要算學測', 'testEdit', '填學測'] : ['你能去哪些系？', 'obStart', '輸入成績']) : isUac() && !hasAst() ? ['分發要加考分科', 'astEdit', '選要考的科目'] : null;
     const date = nx.length ? `<button type="button" class="fig nxt" data-tab="guide"><span class="nxt-n"><small>${nx[0][2] ? '距離' + nx[0][1] : '今天'}</small><b class="num">${nx[0][2] ? `${nx[0][2]} 天` : nx[0][1]}</b></span><span class="nxt-l">${nx.slice(0, 3).map(([d, t]) => `<span><i class="num">${mdText(d)}</i>${t}</span>`).join('')}</span></button>` : '';
     const body = ask ? `<h1 class="ans-h">${ask[0]}</h1><button class="btn hlbtn" type="button" data-act="${ask[1]}">${icon('edit', 'sm')}${ask[2]}</button>`
-      : `<h1 class="ans-n"><b class="num" data-tick="good">${fmtN(c.good)}</b><span>個系有把握<small>${isUac() ? '分發入學' : '個人申請'}・共 ${fmtN(c.n)} 個</small></span></h1>${barHTML(c, '')}<div class="figs">${L.BUCKETS.filter(b => c[b] && b !== 'good').map(b => `<button type="button" class="see ${BC[b]}" data-see="${b}"><i></i>${BL[b]}<b class="num">${fmtN(c[b])}</b></button>`).join('')}</div>${isUac() ? `<button type="button" class="fig ast-b" data-act="astCard"><span>分科算了 <b>${ASTK.filter(k => UM[k]).map(uAbbr).join('、')}</b></span><span class="ast-how">怎麼換算${icon('chevR', 'sm')}</span></button>` : ''}`;
+      : `<h1 class="ans-n"><b class="num" data-tick="good">${fmtN(c.good)}</b><span>個系有把握<small>${isUac() ? '分發入學' : '個人申請'}・共 ${fmtN(c.n)} 個</small></span></h1>${barHTML(c, '')}<div class="figs">${L.BUCKETS.filter(b => c[b] && b !== 'good').map(b => `<button type="button" class="see ${BC[b]}" data-see="${b}"><i></i>${BL[b]}<b class="num">${fmtN(c[b])}</b></button>`).join('')}</div>`;
     return `${overHTML()}<section class="hero ans"><div class="ans-path">${pathSegHTML()}${U ? `<button class="textbtn" type="button" data-tab="path">哪條路<span>適合我</span>？</button>` : ''}</div><div class="ans-b"><div>${body}</div>${date}</div></section>`;
   }
   /** What a tile says about the 系 in it: how many you have 把握 and what share that is. */
@@ -2764,7 +2774,16 @@ loadAppData().then(D => {
     AST_FROM.forEach(([k, to]) => { if (L.val(S, k) != null && (k[0] !== '數' || inTopHalf(S, k))) to.forEach(x => { o[x] = 'e'; }); });
     return o;
   }
-  const astPlan = () => st.ast || astDefault(cur().S);
+  const astOwn = () => st.astSrc === 'own';
+  /** The 分科 that count: your own numbers, or estimates for what goes with the 學測 in use and what you changed about it. */
+  function astPlan(own = astOwn()) {
+    if (own) return st.ast || {};
+    const o = astDefault(cur().S);
+    for (const [k, y] of Object.entries(st.astPick || {})) if (y) o[k] = 'e'; else delete o[k];
+    return o;
+  }
+  /** Is the page about 分發 now (its scores are the 分科 ones)? 志願 and its 準備清單 are always 申請. */
+  const astNow = () => !!U && isUac() && !['plan', 'prep'].includes(ui.tab);
   let UEV = new Map(), uSig = null, UM = {};
   function ensureUac() {
     const c = cur(), sig = c.sig + '|' + JSON.stringify(astPlan());
@@ -2815,8 +2834,8 @@ loadAppData().then(D => {
     if (!p.uac.length) return ['申請比較有機會，分科當備案', 'app'];
     const now = p.lead(0);
     if (now <= -LEAD) return ['申請比較有利，分科當備案', 'app'];
-    if (now < LEAD) return ['兩條路差不多：申請先試，分科當保底也能再拚', 'even'];
-    return p.lead(AST_SLIP) >= LEAD ? ['分科可能讓你上更好的系，值得拚', 'uac'] : ['分科要考得跟估計一樣好才有優勢，先把申請準備好', 'if'];
+    if (now < LEAD) return ['兩條路差不多，先試申請', 'even'];
+    return p.lead(AST_SLIP) >= LEAD ? ['分科可能讓你上更好的系，值得拚', 'uac'] : ['分科要考得很好才划算，先準備申請', 'if'];
   }
   /** How far the 分科 estimates can miss before 分發 stops being ahead: the number the verdict hangs on. */
   function pathSlipHTML(p) {
@@ -2824,7 +2843,7 @@ loadAppData().then(D => {
     if (!est || !p.uac.length) return '';
     let k = -1;
     while (k < 20 && p.lead(k + 1) >= LEAD) k++;
-    return `<p class="quiet">分科是用學測排名估的，通常偏高。${k < 0 ? '' : k >= 20 ? '就算每科比估計低 20 級分，分發還是比較有利。' : k === 0 ? '每科只要比估計低 1 級分，分發就沒有優勢。' : `每科比估計低 <b class="num">${k}</b> 級分以內（滿分 60），分發還是比較有利；再低就沒有優勢。`}</p>`;
+    return `<p class="quiet">分科是估的${k < 0 ? '，通常偏高。' : k >= 20 ? '，但每科低 20 級分分發還是比較好。' : k === 0 ? '，每科低 1 級分就沒優勢了。' : `，每科低超過 <b class="num">${k}</b> 級分就沒優勢了。`}</p>`;
   }
   const RANK_BEST = { 穩: 0, 適中: 1, 衝: 2, 難: 3, 無資料: 4, 不符: 5 };
   const uBestOf = d => { const us = UTWIN[d.c]; return us ? us.reduce((a, u) => (RANK_BEST[uTier(u)] < RANK_BEST[uTier(a)] ? u : a)) : null; };
@@ -2854,46 +2873,60 @@ loadAppData().then(D => {
     return `<div class="str-rank">${out.map(x => `<span class="sr-c ${cls(x.top)}"><b>${x.lab}</b><small>${x.est ? '約' : ''}${fmtTop(x.top)}</small></span>`).join('')}</div>`;
   }
   /** 分科 subjects: not taking / estimated from 學測 / your own number (目標或模考). */
-  /** How the 分科 numbers come about, a row for each 學測 subject they are worked out from; a tap says 考 or 不考. */
-  function astCardHTML() {
-    const S = cur().S, plan = astPlan(), on = k => plan[k] != null && plan[k] !== '';
-    const from = (k, v) => `<span class="tile ast-t" style="${hue(SUBJ_LOOK[k])}"><i>${ABBR[k]}</i><b class="num">${v}</b></span>`;
+  const astHue = k => hue(SUBJ_LOOK[astName(k)] || SUBJ_LOOK[k]);
+  const astLevel = (k, v) => (U.astStd[k] ? L.LEVELS.find(l => v >= U.astStd[k][l]) || '未達底標' : '');
+  /** [[subject, 60 級分, estimated?]] of a 分科 plan. */
+  const astVals = plan => { const M = L.scores60(cur().S, plan, UT); return ASTK.filter(k => M[k]).map(k => [k, Math.round(M[k].v), M[k].kind === 'est']); };
+  const astLinked = () => astPlan(false);
+  const astGrid = (xs, cols) => `<span class="sgrid" style="--n:${cols.length}">${cols.map(k => { const x = xs.find(y => y[0] === k), lv = x && astLevel(k, x[1]); return `<span class="sg${x ? '' : ' na'}" style="${astHue(k)}"><small>${uAbbr(k)}</small><b>${x ? x[1] : '—'}</b><i${lv ? ` title="${lv}"` : ''}>${lv ? LV_SHORT[lv] || '未達' : ''}</i></span>`; }).join('')}</span>`;
+  const linkName = () => (cur().mock ? `「${esc(cur().name)}」` : '學測級分');
+  /** 分科 in the 成績 sheet: the two it can be, as the 學測 and each 模考 are cards there. */
+  function astCardsHTML() {
+    const link = hasScores() ? astVals(astLinked()) : [], own = astVals(st.ast || {}), cols = ASTK.filter(k => [...link, ...own].some(x => x[0] === k));
+    const card = (id, title, sub, xs, none) => { const on = st.astSrc === id; return `<button type="button" class="srccard" data-asrc="${id}" aria-pressed="${on}"><span class="sc-h"><b>${title}</b><span class="sc-sub">${sub}</span>${on ? `<span class="sc-on">${icon('check', 'sm')}使用中</span>` : '<span class="sc-use">用這份</span>'}</span>${xs.length ? astGrid(xs, cols) : `<span class="muted sc-empty">${none}</span>`}</button>`; };
+    return `<div class="srccards">${card('link', '照學測估', `跟著${linkName()}`, link, hasScores() ? '還沒選要考的科目' : '先填學測才能估')}${card('own', '自己填', '目標或正式成績', own, '還沒填')}</div>`;
+  }
+  /** 照學測估: a row for each 學測 subject the 分科 are worked out from; a tap says 考 or 不考. */
+  function astLinkHTML(how) {
+    const S = cur().S, plan = astPlan(), on = k => !!plan[k];
     const rows = AST_FROM.map(([k, to]) => {
       const g = L.val(S, k);
-      if (g == null && !to.some(on)) return '';
-      const top = g == null ? null : L.topPercent(D.pct, [k], g);
-      const pick = x => {
-        const e = L.estimateAst(x, S, UT), m = UM[x], y = on(x);
-        return `<button type="button" class="opt" data-astpick="${x}" aria-pressed="${y}" ${!y && !e ? 'disabled' : ''}><b>${x === '公' ? '公民' : astName(x)}</b><span class="n num">${!y ? '不考' : m ? `${m.kind === 'est' ? '約 ' : ''}${m.v.toFixed(0)}` : '—'}</span></button>`;
-      };
-      const mine = to.some(x => on(x) && plan[x] !== 'e');
-      return `<div class="ast-r"><p class="fsub">${g == null ? `沒考學測${subj(k)}，用你自己填的` : `${subj(k)} ${g} 級分排${fmtTop(top)}${to.some(on) ? `，分科當作一樣${mine ? '（自己填的除外）' : ''}` : ''}`}</p>
-        <div class="ast-l">${from(k, g ?? '—')}${icon('chevR', 'sm')}<div class="ast-to" style="--n:${to.length}">${to.map(pick).join('')}</div></div></div>`;
+      if (g == null) return '';
+      const top = L.topPercent(D.pct, [k], g);
+      const pick = x => { const e = L.estimateAst(x, S, UT), y = on(x); return `<button type="button" class="opt" data-astpick="${x}" aria-pressed="${y}" ${e ? '' : 'disabled'}><b>${x === '公' ? '公民' : astName(x)}</b><span class="n num">${y && e ? `約 ${e.v}` : '不考'}</span></button>`; };
+      return `<div class="ast-l"><span class="tile ast-t" style="${hue(SUBJ_LOOK[k])}"><i>${ABBR[k]}</i><b class="num">${g}</b><small>${fmtTop(top)}</small></span>${icon('chevR', 'sm')}<div class="ast-to">${to.map(pick).join('')}</div></div>`;
     }).join('');
-    const direct = SCORE_KEYS.filter(k => UM[k]), no = AST_FROM.filter(([k, to]) => L.val(S, k) == null && !to.some(on));
-    const guess = !st.ast && ['數A', '數B'].filter(k => L.val(S, k) != null && !inTopHalf(S, k));
-    return `<section class="fcard" id="astCard"><h3><span class="tile sm" style="${hue(LOOK.教育)}">${icon('edit')}</span><span>你會考哪些分科？<small>點一下改成考或不考，結果馬上重算</small></span></h3>
-      ${rows}${guess && guess.length ? `<p class="hint">${guess.map(subj).join('、')}排在後半，先當你不考${guess.map(k => (k === '數A' ? '數甲' : '數乙')).join('、')}；要考就點一下。</p>` : ''}
-      ${direct.length ? `<div class="ast-r"><p class="fsub">學測也算分，直接換成 60 級分</p><div class="ast-g">${direct.map(k => `<span><i>${ABBR[k]}</i> <span class="num">${L.val(S, k)}</span> → <b class="num">${UM[k].v.toFixed(0)}</b></span>`).join('')}</div></div>` : ''}
-      <p class="hint">滿分都是 60。估計通常偏高：分科範圍更深，大家也只挑拿手的考。${no.length ? `沒考${no.map(([k]) => subj(k)).join('、')}，所以${no.flatMap(([, to]) => to).map(astName).join('、')}不能估。` : ''}</p>
-      <div class="ast-act"><button class="btn sm" type="button" data-act="astEdit">${icon('edit', 'sm')}自己填分科分數</button>${st.ast ? '<button class="textbtn" type="button" data-act="astReset">改回自動</button>' : ''}</div></section>`;
+    return `<section class="fcard" id="astCard">${how}<p class="ast-top"><span>點一下：考或不考</span>${st.astPick ? '<button class="textbtn" type="button" data-act="astReset">改回自動</button>' : ''}</p>${rows}<p class="hint">照排名估的，通常偏高。</p></section>`;
   }
-  function astEditorHTML() {
-    const plan = astPlan(), c = cur(), std = U.astStd;
-    const row = k => {
-      const v = plan[k], mode = v === 'e' ? 'e' : v != null && v !== '' ? 'n' : '';
-      const e = L.estimateAst(k, c.S, UT), m = UM[k];
-      const lv = m && std[k] ? (L.LEVELS.find(l => m.v >= std[k][l]) || '未達底標') : '';
-      const tag = lv ? `<span class="alv">${lv}</span>` : '';
-      const seg = [['', '不考'], ['e', '估計'], ['n', '自己填']].map(([x, l]) => `<button type="button" data-astmode="${k}:${x}" aria-pressed="${mode === x}" ${x === 'e' && !e ? 'disabled' : ''}>${l}</button>`).join('');
-      const body = mode === 'e' && e ? `<span class="av"><b class="num">約 ${e.v}</b><small>${e.lo}–${e.hi}・從學測${subj(e.from)}的排名推</small></span>`
-        : mode === 'n' ? `<span class="av"><input type="number" inputmode="numeric" min="0" max="60" value="${v}" data-astv="${k}" aria-label="${astName(k)}級分（0–60）"><small>/ 60</small></span>`
-          : '';
-      return `<div class="ar"><span class="ak">${astName(k)}</span><div class="segctl sm" role="group" aria-label="${astName(k)}">${seg}</div>${body && lv ? body.replace('</b>', `</b>${tag}`).replace('<small>/ 60</small>', `<small>/ 60</small>${tag}`) : body}</div>`;
-    };
-    return `<section class="sec" id="astSec">${hIcon('edit', '分科成績', 'h2', '')}<p class="sub">每科 0–60 級分，沒考先用估計。</p>
-      <div class="ars">${ASTK.map(row).join('')}</div>
-      ${st.ast ? '<p class="hint"><button class="textbtn" type="button" data-act="astReset">改回自動</button></p>' : ''}<details class="ctx-how"><summary>${icon('info', 'sm')}估計怎麼算</summary><p class="hint">你的學測在 115 考生排前幾 %，就當分科也排那裡（數A→數甲、數B→數乙、自然→物化生、社會→歷地公）。沒考對應科目不能估；數學排在後半的，先當不考分科數學。這樣估通常偏高：大家會挑自己拿手的科目考（115 有數A 成績的 29,182 人，考數甲的 20,785 人），同樣的排名在分科更難拿到，範圍也更深。標是 115 分科五標；分發裡的學測科目換成 60 級分（g ≈ 4g−3～4g）。</p></details></section>`;
+  /** 自己填: a tile for each 分科, its 級分 typed on it. */
+  const astFieldsHTML = () => `<div class="ast-in">${ASTK.map(k => {
+    const raw = (st.ast || {})[k], e = raw === 'e' ? L.estimateAst(k, cur().S, UT) : null, v = raw === 'e' ? (e ? e.v : '') : raw ?? '';
+    return `<label class="${v === '' ? '' : 'set'}" style="${astHue(k)}"><span>${uAbbr(k)}</span><input type="number" inputmode="numeric" min="0" max="60" placeholder="—" value="${v}" data-astv="${k}" aria-label="${astName(k)}級分（0–60）"><small>${v === '' ? '沒考' : astLevel(k, +v)}</small></label>`;
+  }).join('')}</div>`;
+  /** What the 自己填 card offers beside its title, and what is under the scores: drawn again as you type, the boxes not. */
+  const astOffer = () => (Object.keys(st.ast || {}).length ? '<button class="textbtn" type="button" data-act="astClear">清除</button>' : hasScores() && Object.keys(astLinked()).length ? '<button class="textbtn" type="button" data-act="astFill">帶入估計</button>' : '');
+  function astRestHTML() {
+    const S = cur().S, ks = SCORE_KEYS.filter(k => L.val(S, k) != null), M = L.scores60(S, {}, UT);
+    return `${ks.length ? `<section class="fcard"><h3>學測也算，換成 60 級分</h3><div class="ast-g">${ks.map(k => `<span><i>${ABBR[k]}</i> <span class="num">${L.val(S, k)}</span> → <b class="num">${M[k].v.toFixed(0)}</b></span>`).join('')}</div></section>`
+      : astOwn() ? `<section class="fcard"><h3>分發也要算學測</h3><button class="btn" type="button" data-sc="test">填學測</button></section>` : ''}
+      ${hasScores() && hasAst() ? `<button class="btn primary block" type="button" data-path="uac" data-go="explore">看分發 ${fmtN(tally(uScope()).good)} 個有把握的系</button>` : ''}`;
+  }
+  function astPageHTML() {
+    const how = `<div class="segctl fseg" role="group" aria-label="分科成績從哪來">${[['link', '照學測估'], ['own', '自己填']].map(([k, l]) => `<button type="button" data-asrc="${k}" aria-pressed="${st.astSrc === k}">${l}</button>`).join('')}</div>`;
+    return `${astOwn() ? `<section class="fcard" id="astCard">${how}<p class="ast-top"><span>每科 0–60</span><span id="astOffer">${astOffer()}</span></p>${astFieldsHTML()}</section>`
+        : hasScores() ? astLinkHTML(how) : `<section class="fcard" id="astCard">${how}<p class="ast-top"><span>先填學測才能估</span></p><button class="btn primary" type="button" data-sc="test">填學測</button></section>`}
+      <div class="ast-rest" id="astRest">${astRestHTML()}</div>`;
+  }
+  /** A 分科 級分 being typed: its own box, the 落點 and what is around it follow, without drawing the box you are in again. */
+  function typeAst(t) {
+    const n = Number(t.value), k = t.dataset.astv, own = { ...st.ast }, ok = t.value !== '' && Number.isInteger(n) && n >= 0 && n <= 60, lab = t.closest('label');
+    if (ok) own[k] = String(n); else delete own[k];
+    st.ast = Object.keys(own).length ? own : null;
+    lab.classList.toggle('set', ok);
+    lab.classList.toggle('bad', t.value !== '' && !ok);
+    lab.querySelector('small').textContent = ok ? astLevel(k, n) : t.value === '' ? '沒考' : '要 0–60';
+    ensureUac(); renderPill(); save();
+    if ($('#astRest')) { $('#astRest').innerHTML = astRestHTML(); $('#astOffer').innerHTML = astOffer(); }
   }
   // ------------------------------------------------------------------ 練習 and 怎麼進步: what to study next
   /** The fewest 級分 per subject that already get most of what it can do, best first (shared by 練習, 怎麼進步 and the report). */
@@ -3027,13 +3060,15 @@ loadAppData().then(D => {
   /** The scores every 落點 uses, at the top of every screen, each on its subject's colour (Jay 12-31: "more noticable"; a
    *  tinted, outlined pill with 換 in it was "so ugly"), then which scores they are. A tap switches or edits them. */
   function renderPill() {
-    const c = cur(), has = hasScores(c.S), b = $('#scorePill');
-    const ks = SCORE_KEYS.filter(k => L.val(c.thS, k) != null), now = Object.fromEntries(ks.map(k => [k, L.val(c.thS, k)]));
-    const txt = ks.map(k => `${ABBR[k]}${now[k]}`).join(' '), name = c.mock ? c.mock.n.replace('學測模擬考', '模考') : '學測級分';
-    b.innerHTML = has ? `<span class="sp-s">${ks.map(k => `<span class="tile" style="${hue(SUBJ_LOOK[k])}"><i>${ABBR[k]}</i><b class="num" data-k="${k}">${now[k]}</b></span>`).join('')}</span><span class="sp-n"><span>${esc(name)}</span>${icon('chevD', 'sm')}</span>` : `${icon('edit', 'sm')}<span>輸入成績</span>`;
+    const c = cur(), b = $('#scorePill'), ast = astNow() && (hasScores(c.S) || !!st.ast);
+    const xs = ast ? (hasScores(c.S) ? ASTK.filter(k => UM[k]).map(k => [k, Math.round(UM[k].v), uAbbr(k), astHue(k)]) : astVals(st.ast).map(([k, v]) => [k, v, uAbbr(k), astHue(k)])) : SCORE_KEYS.filter(k => L.val(c.thS, k) != null).map(k => [k, L.val(c.thS, k), ABBR[k], hue(SUBJ_LOOK[k])]);
+    const has = xs.length > 0, ks = xs.map(x => x[0]), now = Object.fromEntries(xs), txt = xs.map(x => `${x[2]}${x[1]}`).join(' ');
+    const name = ast ? (astOwn() ? '分科成績' : '分科估計') : c.mock ? c.mock.n.replace('學測模擬考', '模考') : '學測級分';
+    b.innerHTML = has ? `<span class="sp-s">${xs.map(([k, v, l, h]) => `<span class="tile" style="${h}"><i>${l}</i><b class="num" data-k="${k}">${v}</b></span>`).join('')}</span><span class="sp-n"><span>${esc(name)}</span>${icon('chevD', 'sm')}</span>` : `${icon('edit', 'sm')}<span>${ast ? '選分科' : '輸入成績'}</span>`;
     b.classList.toggle('noscore', !has);
     b.classList.toggle('many', ks.length > 4);
-    b.setAttribute('aria-label', has ? `用「${c.name}」：${txt}。換成績或改級分` : '輸入成績');
+    b.classList.toggle('most', ks.length > 5);
+    b.setAttribute('aria-label', has ? `用「${ast ? name : c.name}」：${txt}。換成績或改級分` : ast ? '選分科' : '輸入成績');
     for (const k of ks) if (pillWas[k] != null && pillWas[k] !== now[k]) Motion.roll($(`[data-k="${k}"]`, b), now[k] > pillWas[k]);
     pillWas = now;
   }
@@ -3041,7 +3076,10 @@ loadAppData().then(D => {
   const menuTile = ic => `<span class="tile sm" style="${hue(MENU_HUE[ic] || LOOK['*'])}">${icon(ic)}</span>`;
   const menuRow = (ic, label, sub, attr) => `<li><button type="button" ${attr}>${menuTile(ic)}<b>${label}</b>${sub ? `<span>${sub}</span>` : ''}${icon('chevR', 'sm')}</button></li>`;
   function renderCtxSheet() {
-    $('#ctxBody').innerHTML = `${sourceCardsHTML()}<ul class="menu">${menuRow('edit', '改級分', cur().mock ? '這次模考' : '', 'data-act="ctxEdit"')}${menuRow('plus', '新增模考', '五標自動帶入', 'data-act="mfNew"')}${st.mocks.length ? menuRow('boost', '模考進退步', `${st.mocks.length} 次`, 'data-tab="trend"') : ''}</ul>`;
+    const ast = !!U && ui.ctx === 'ast';
+    $('#ctxBody').innerHTML = `${U ? `<div class="segctl fseg" role="group" aria-label="哪一種成績">${[['test', '學測'], ['ast', '分科']].map(([k, l]) => `<button type="button" data-ctxpane="${k}" aria-pressed="${ast === (k === 'ast')}">${l}</button>`).join('')}</div>` : ''}
+      ${ast ? `${astCardsHTML()}<ul class="menu">${astOwn() ? menuRow('edit', '改分科級分', '', 'data-act="astEdit"') : menuRow('edit', '選要考的科目', '', 'data-act="astEdit"')}</ul>`
+        : `${sourceCardsHTML()}<ul class="menu">${menuRow('edit', '改級分', cur().mock ? '這次模考' : '', 'data-act="ctxEdit"')}${menuRow('plus', '新增模考', '五標自動帶入', 'data-act="mfNew"')}${st.mocks.length ? menuRow('boost', '模考進退步', `${st.mocks.length} 次`, 'data-tab="trend"') : ''}</ul>`}`;
   }
   function renderMenu() {
     const theme = st.theme || 'auto', qr = quizResult(st.quiz);
@@ -3071,7 +3109,7 @@ loadAppData().then(D => {
     const changed = name !== ui.tab || field !== ui.field || by !== ui.by, from = ui.tab && (ui.tab === 'explore' && !ui.field && qTerms.length ? '搜尋結果' : placeName());
     if (changed && ui.tab) ui.y[placeKey()] = window.scrollY;
     if (name !== ui.tab) {
-      if (ui.tab === 'scores') { ui.mf = null; ui.astShow = false; }
+      if (ui.tab === 'scores') { ui.mf = null; ui.sc = ''; }
       if (ui.tab === 'explore' && ui.obOn) { ui.obOn = false; ui.mf = null; }
       if (ui.tab === 'exam') EX.leave();
     }
@@ -3254,21 +3292,24 @@ loadAppData().then(D => {
   }
   const ACTIONS = {
     back: () => goBack(),
-    ctxOpen: () => {
-      if (!hasScores() && !st.mocks.length) { ACTIONS.obStart(); return; }
+    ctxOpen: b => {
+      ui.ctx = (b && b.dataset.ctx) || (astNow() ? 'ast' : 'test');
+      if (!hasScores() && !st.mocks.length && !st.ast) { ACTIONS.obStart(); return; }
       renderCtxSheet();
       openDialog('#ctxSheet');
     },
     menuOpen: () => { renderMenu(); openDialog('#menu'); },
     dlgClose: b => b.closest('dialog').close(),
-    ctxEdit: () => { const m = srcMock(); setTab('scores'); if (m) { ui.mf = editMockDraft(m); render(); } },
-    astEdit: () => { ui.astShow = true; setTab('scores'); ui.astShow = true; render(); const el = $('#astSec'); if (el) el.scrollIntoView({ block: 'start' }); },
+    ctxEdit: () => { const m = srcMock(); ui.sc = ''; setTab('scores'); if (m) { ui.mf = editMockDraft(m); render(); } },
+    astEdit: () => { ui.sc = 'ast'; setTab('scores'); render(); },
+    testEdit: () => { ui.sc = ''; setTab('scores'); render(); },
     theme: b => setTheme(b.dataset.theme === 'auto' ? '' : b.dataset.theme),
     planEdit: () => { ui.planEdit = !ui.planEdit; renderPlan(); },
     obStart: () => { const d = topDialog(); if (d) d.close(); setTab('explore'); startOnboard(); render(); window.scrollTo(0, 0); },
     obDone: () => { st.ob = 1; ui.obOn = false; ui.mf = null; render(); window.scrollTo(0, 0); },
     obGo: () => {
-      if (ui.mf) { if (saveMockForm() === false) return; } else if (!hasScores(st.scores)) { toast('至少填一科級分'); return; }
+      if (ui.mf) { if (saveMockForm() === false) return; } else if (ui.obSrc === 'ast' && !st.ast) { toast('至少填一科分科'); return; } else if (!hasScores(st.scores)) { toast(ui.obSrc === 'ast' ? '學測也要填：分發兩個都算' : '至少填一科級分'); return; }
+      if (ui.obSrc === 'ast') { st.astSrc = 'own'; st.f.path = 'uac'; } else if (ui.obSrc) st.f.path = 'app';
       ACTIONS.obDone();
     },
     xquick: b => { setTab('exam'); EX.quickStart(b.dataset.subj); },
@@ -3277,8 +3318,9 @@ loadAppData().then(D => {
     resetFilters: () => { st.f = { ...DEFAULT().f, path: st.f.path, sort: st.f.sort }; ui.shown = {}; render(); },
     resetCats: () => { st.f.cats = DEFAULT_CATS.slice(); ui.shown = {}; render(); },
     openFilters: () => { renderFilterPanel(); openDialog('#sheet'); $('#sheetBody').scrollTop = 0; },
-    astCard: () => { setTab('path'); const el = $('#astCard'); if (el) el.scrollIntoView({ block: 'start' }); },
-    astReset: () => { st.ast = null; render(); },
+    astReset: () => { st.astPick = null; render(); },
+    astClear: () => { st.ast = null; render(); },
+    astFill: () => { st.ast = Object.fromEntries(astVals(astLinked()).map(([k, v]) => [k, String(v)])); render(); },
     quizOpen: () => openQuiz(),
     quizBack: () => { ui.qi = Math.max(0, (ui.qi || 0) - 1); ui.qDir = -1; renderQuiz(); },
     quizNext: () => { ui.qi = Math.min(47, (ui.qi || 0) + 1); ui.qDir = 1; renderQuiz(); },
@@ -3350,9 +3392,9 @@ loadAppData().then(D => {
       if (!b || b.closest('.track')) return;
       const ds = b.dataset, f = st.f;
       const redo = () => { ui.shown = {}; render(); };
-      // a corner's sheet has done its job once something in it is picked (外觀 stays: you look at what it does)
+      // a corner's sheet has done its job once something in it is picked (外觀 and 學測｜分科 stay: you look at what they do)
       const corner = b.closest('#menu, #ctxSheet');
-      if (corner && ds.act !== 'theme') corner.close();
+      if (corner && ds.act !== 'theme' && !ds.ctxpane) corner.close();
       if (ds.tab) { ev.preventDefault(); const d = topDialog(); if (d) d.close(); if (ds.tab === ui.tab && !ui.field) window.scrollTo({ top: 0, behavior: 'smooth' }); setTab(ds.tab); return; }
       if (ds.field) { setTab('explore', false, ds.field); return; }
       if (ds.school) { setTab('explore', false, '@' + ds.school); return; }
@@ -3396,17 +3438,18 @@ loadAppData().then(D => {
         return;
       }
       if (ds.list) { ui.list = ds.list; render(); return; }
-      if (ds.astpick) {
-        const k = ds.astpick, plan = { ...astPlan() };
-        if (plan[k] != null && plan[k] !== '') delete plan[k]; else plan[k] = 'e';
-        st.ast = plan; render(); return;
+      if (ds.sc) { ui.sc = ds.sc === 'ast' ? 'ast' : ''; ui.mf = null; render(); return; }
+      if (ds.ctxpane) { ui.ctx = ds.ctxpane; renderCtxSheet(); return; }
+      if (ds.asrc) {
+        st.astSrc = ds.asrc;
+        // (a card with nothing in it yet leads to where it is filled in)
+        if (b.closest('#ctxSheet') && !Object.keys(astPlan()).length) ACTIONS.astEdit(); else render();
+        return;
       }
-      if (ds.astmode) {
-        const [k, m] = ds.astmode.split(':'), plan = { ...astPlan() };
-        if (m === '') delete plan[k];
-        else if (m === 'e') plan[k] = 'e';
-        else { const e = L.estimateAst(k, cur().S, UT); plan[k] = String(e ? e.v : 30); }
-        st.ast = plan; render(); return;
+      if (ds.astpick) {
+        const k = ds.astpick, y = astPlan()[k] ? 0 : 1, pick = { ...st.astPick }, auto = !!astDefault(cur().S)[k];
+        if (auto === !!y) delete pick[k]; else pick[k] = y;
+        st.astPick = Object.keys(pick).length ? pick : null; render(); return;
       }
       if (ds.path) { f.path = ds.path; ui.shown = {}; if (ds.go) setTab(ds.go); else render(); return; }
       if (ds.have) { toggle(st.have, ds.have); render(); return; }
@@ -3476,11 +3519,6 @@ loadAppData().then(D => {
       if (t.dataset.mf === '聽' && ui.mf) { ui.mf.聽 = t.value; t.closest('.mf-s').classList.toggle('set', !!t.value); return; }
       if (t.id === 'sort') { st.f.sort = t.value; ui.shown = {}; render(); return; }
       if (t.id === 'stdYear') { st.stdYear = t.value; render(); return; }
-      if (t.dataset.astv) {
-        const n = Math.round(Number(t.value));
-        if (t.value !== '' && Number.isFinite(n) && n >= 0 && n <= 60) { st.ast = { ...astPlan(), [t.dataset.astv]: String(n) }; render(); } else toast('分科級分是 0–60');
-        return;
-      }
       if (t.dataset.std) {
         const [target, k, l] = t.dataset.std.split(':'), n = Math.round(Number(t.value)), tab = stdTable(target);
         if (tab && Number.isFinite(n) && n >= 1 && n <= 15) tab[k][l] = n;
@@ -3517,6 +3555,7 @@ loadAppData().then(D => {
     document.addEventListener('input', ev => {
       if (EX.onInput(ev)) return;
       const t = ev.target, f = ui.mf;
+      if (t.dataset.astv) { typeAst(t); return; }
       if (!f) return;
       if (t.dataset.mf && t.dataset.mf !== '聽') {
         const k = t.dataset.mf, n = Math.round(Number(t.value));

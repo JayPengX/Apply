@@ -627,10 +627,14 @@ scenario('模考 and 分科', async ok => {
   await page.click('.pathseg [data-path="uac"]');
   ok(/分發要加考分科/.test(await page.locator('.ans').innerText()), 'this 模考 has no subject a 分科 can be estimated from: 分發 asks for them');
   await page.click('[data-act="astEdit"]');
-  await page.waitForSelector('#astSec');
-  const typeAst = async (k, v) => { if (!(await page.locator(`[data-astv="${k}"]`).count())) await page.click(`[data-astmode="${k}:n"]`); await page.fill(`[data-astv="${k}"]`, v); await page.locator(`[data-astv="${k}"]`).blur(); await page.waitForFunction(([x, y]) => (window.__app.st().ast || {})[x] === y, [k, v]); };
+  await page.waitForSelector('#scores [data-sc="ast"][aria-pressed="true"]');
+  await page.click('#astCard [data-asrc="own"]');
+  const typeAst = async (k, v) => { await page.fill(`[data-astv="${k}"]`, v); await page.waitForFunction(([x, y]) => (window.__app.st().ast || {})[x] === y, [k, v]); };
   await typeAst('歷', '45');
+  await page.keyboard.press('Tab');
+  ok((await page.evaluate(() => document.activeElement.dataset.astv)) === '地', 'typing one 分科 and moving on lands in the next box');
   await typeAst('地', '45');
+  ok(/歷\s*45\s*地\s*45/.test(await page.locator('#scorePill').innerText()) && /分科成績/.test(await page.locator('#scorePill').innerText()), 'on 分發 the scores at the top are the 分科 ones');
   const ntu = await page.evaluate(() => window.__app.evaluateUac('0001'));
   ok(ntu && ntu.cut === 265.5 && ntu.total > 0, `臺大中文 judged against its 115 最低錄取 265.5 (you ${ntu && ntu.total})`);
   await typeAst('歷', '60');
@@ -645,23 +649,35 @@ scenario('模考 and 分科', async ok => {
   await page.evaluate(() => { location.hash = '#path'; });
   await page.waitForSelector('#path .lane');
   ok((await page.locator('#path .lane').count()) === 2 && (await page.locator('.path-v').innerText()).length > 4, '哪條路適合我: both paths and one verdict');
-  const pathSays = () => page.evaluate(() => { const v = document.querySelector('.path-v').innerText, heroes = [...document.querySelectorAll('#path .lane.hero h2')].map(x => x.innerText); return { slip: /分科是用學測排名估的/.test(document.querySelector('#path').innerText), fits: heroes.length === 1 && (heroes[0] === '分發入學') === /值得拚/.test(v) }; });
+  const pathSays = () => page.evaluate(() => { const v = document.querySelector('.path-v').innerText, heroes = [...document.querySelectorAll('#path .lane.hero h2')].map(x => x.innerText); return { slip: /分科是估的/.test(document.querySelector('#path').innerText), fits: heroes.length === 1 && (heroes[0] === '分發入學') === /值得拚/.test(v) }; });
   const typed = await pathSays();
-  const estimated = await page.evaluate(() => { const st = window.__app.st(); window.__ast = [st.ast, st.src]; st.ast = null; st.src = 'test'; window.__app.render(); }).then(pathSays);
+  const estimated = await page.evaluate(() => { const st = window.__app.st(); window.__ast = [st.astSrc, st.src]; st.astSrc = 'link'; st.src = 'test'; window.__app.render(); }).then(pathSays);
   // Jay 12-31: "no way to view how the 分科 is converted": each number with where it comes from,
   // 分科 math not taken for granted from the lower half, and a tap takes a subject in or out
-  const cardOf = s => page.evaluate(s => { const st = window.__app.st(); st.ast = null; Object.assign(st.scores, s); window.__app.render(); return Object.fromEntries([...document.querySelectorAll('#astCard [data-astpick]')].map(b => [b.dataset.astpick, b.getAttribute('aria-pressed') === 'true' ? b.querySelector('.n').innerText : ''])); }, s);
+  const cardOf = s => page.evaluate(s => { const st = window.__app.st(); st.astPick = null; Object.assign(st.scores, s); window.__app.render(); return Object.fromEntries([...document.querySelectorAll('#astCard [data-astpick]')].map(b => [b.dataset.astpick, b.getAttribute('aria-pressed') === 'true' ? b.querySelector('.n').innerText : ''])); }, s);
   const was = await page.evaluate(() => ({ ...window.__app.st().scores }));
+  // Jay 12-31: 分科 is "a score as well, … linked to 學測", not part of 哪條路: that page only opens it
+  ok((await page.locator('#path #astCard').count()) === 0, '哪條路 has no 分科 editor');
+  await page.click('#path .lane-s[data-ctx="ast"]');
+  await page.waitForSelector('#ctxSheet[open] .srccard[data-asrc="link"][aria-pressed="true"]');
+  ok((await page.locator('#ctxSheet .srccard[data-asrc="own"] .sgrid').innerText()).includes('60'), 'its scores open the sheet at 分科: 照學測估 in use, your own kept beside it');
+  await page.click('#ctxSheet [data-ctxpane="test"]');
+  ok((await page.locator('#ctxSheet[open] .srccard[data-src]').count()) > 0, '學測｜分科 switches inside the sheet');
+  await page.click('#ctxSheet [data-ctxpane="ast"]');
+  await page.click('#ctxSheet [data-act="astEdit"]');
+  await page.waitForSelector('#astCard');
   const weak = await cardOf({ 國: '11', 英: '13', 數A: '', 數B: '3', 社: '12', 自: '' }), strong = await cardOf({ 數B: '12' });
   ok(/^約 \d+$/.test(weak.歷) && weak.數乙 === '' && /^約 \d+$/.test(strong.數乙) && !('物' in weak), `分科 from 學測, math only from the upper half (${JSON.stringify([weak, strong])})`);
-  const lanes = () => page.locator('#path .lane-n').last().innerText();
+  const lanes = () => page.locator('#astRest .btn.primary').innerText();
   const n0 = await lanes();
   await page.click('#astCard [data-astpick="數乙"]');
   ok((await lanes()) !== n0 && (await page.locator('#astCard [data-astpick="數乙"]').getAttribute('aria-pressed')) === 'false', 'a tap takes 數乙 out and the 分發 count follows');
   await page.click('#astCard [data-act="astReset"]');
   ok((await lanes()) === n0, '改回自動 puts it back');
   await page.evaluate(s => { window.__app.st().scores = s; }, was);
-  await page.evaluate(() => { [window.__app.st().ast, window.__app.st().src] = window.__ast; window.__app.render(); });
+  await page.evaluate(() => { [window.__app.st().astSrc, window.__app.st().src] = window.__ast; window.__app.render(); });
+  await page.evaluate(() => { location.hash = '#path'; });
+  await page.waitForSelector('#pathWhy');
   ok(typed.fits && estimated.fits, 'the blue card is the path the verdict names');
   ok(!typed.slip && estimated.slip, 'estimated 分科: it says how far the estimate can miss; your own numbers: it does not');
   await page.click('#pathWhy summary');
@@ -672,10 +688,15 @@ scenario('模考 and 分科', async ok => {
   const w1 = await why();
   ok(w0.n >= 1 && w1.n >= 2 && w0.bars.length === w0.n * 2 && w0.bars.every(x => !x.startsWith('−')) && w1.bars.every(x => !x.startsWith('+')), 'why they differ: each subject to its next 標, or 1 級分 less');
   ok(!/沒考(數學甲|物理|化學)|自然 .標/.test(w0.text), 'only the 標 of subjects you took are listed');
-  await page.click('#path [data-act="astEdit"]');
-  await page.click('[data-astmode="歷:"]');
+  await page.evaluate(() => { location.hash = '#scores'; });
+  await page.click('#scores [data-sc="ast"]');
+  await page.fill('[data-astv="歷"]', '');
   ok((await page.evaluate(() => window.__app.evaluateUac('0001').tier)) === '不符', 'not taking 歷史 → 臺大中文 (uses 歷史) is out');
-  await page.click('[data-act="astReset"]:visible');
+  await page.click('#astOffer [data-act="astClear"]');
+  await page.click('#astCard [data-asrc="link"]');
+  // 分科 on its own: kept and shown without any 學測, and it says what 分發 still needs
+  const alone = await page.evaluate(() => { const st = window.__app.st(), keep = [st.scores, st.src, st.ast, st.astSrc]; st.scores = Object.fromEntries(Object.keys(st.scores).map(k => [k, ''])); st.src = 'test'; st.ast = { 歷: '48', 地: '44' }; st.astSrc = 'own'; window.__app.render(); const r = [document.querySelector('#scorePill').innerText, document.querySelector('#astRest').innerText]; [st.scores, st.src, st.ast, st.astSrc] = keep; window.__app.render(); return r; });
+  ok(/48/.test(alone[0]) && /分發也要算學測/.test(alone[1]), 'typed 分科 stand without 學測');
   await page.evaluate(() => { window.__app.st().f.path = 'app'; window.__app.render(); });
 
   // 試算 is on the 模考's own 級分 and 五標: unchanged, it gives exactly the current 落點
@@ -869,7 +890,8 @@ scenario('模考 saved by an older version', async ok => {
   const sc = { 國: '12', 英: '10', 數A: '', 數B: '8', 社: '13', 自: '', 聽: '' };
   await page.goto(URL_ + '#guide');
   await page.waitForFunction(() => window.__app);
-  const open = async state => { await page.waitForTimeout(400); await page.evaluate(s => localStorage.setItem('apply116-v1', s), JSON.stringify(state)); await page.reload(); await page.waitForFunction(() => window.__app); return page.evaluate(() => Object.fromEntries(window.__app.st().mocks.map(m => [m.id, m.std]))); };
+  // (written from a page the app is not running on: a slow machine could have it save its own state over this one)
+  const open = async state => { await page.goto(new URL('manifest.webmanifest', URL_).href); await page.evaluate(s => localStorage.setItem('apply116-v1', s), JSON.stringify(state)); await page.goto(URL_ + '#guide'); await page.waitForFunction(() => window.__app); return page.evaluate(() => Object.fromEntries(window.__app.st().mocks.map(m => [m.id, m.std]))); };
   const ms = await open({ v: 1, ob: 1, scores: { 國: '12', 英: '10', 數A: '', 數B: '8', 社: '13', 自: '' }, mocks: [
     { id: 'a', n: '第二次學測模擬考', d: '2026-09-02', s: { ...sc, 數A: '7' }, std: null },
     { id: 'b', n: '第三次學測模擬考', d: '2026-10-28', s: sc, std: { ...T, 國: lv([14, 13, 11, 9, 8]) } },
@@ -894,6 +916,10 @@ scenario('模考 saved by an older version', async ok => {
   ] });
   ok(m3.e.國.均標 === 11 && m3.e.英.均標 === 7 && m3.e.社.均標 === 10 && m3.e.自.頂標 === 15, 'saved 第一次 gets 翰林 7月全國 國英社, keeps a typed 自然 row');
   ok(JSON.stringify(Object.keys(m3.f)) === '["社"]', 'another exam is not filled from 翰林');
+  // 分科 saved before it was a score of its own: a list of estimates = what you take, any number = your own
+  const astOf = async ast => { await open({ v: 1, ob: 1, mockV: 4, scores: sc, mocks: [], ast }); return page.evaluate(() => { const st = window.__app.st(); return [st.astSrc, st.ast, st.astPick && st.astPick.歷, st.astPick && st.astPick.地]; }); };
+  const picks = JSON.stringify(await astOf({ 歷: 'e' })), typed = JSON.stringify(await astOf({ 歷: '45', 地: 'e' }));
+  ok(picks === '["link",null,1,0]' && typed === '["own",{"歷":"45","地":"e"},null,null]', `old 分科 choices carry over (${picks} ${typed})`);
   // saved before 12月北北基 had its 五標; 第四次全模 was another paper on the same two days
   const m4 = await open({ v: 1, ob: 1, mockV: 3, scores: sc, mocks: [
     { id: 'g', n: '第四次學測模擬考', d: '2026-12-08', s: sc, std: null },
