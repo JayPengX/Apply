@@ -239,6 +239,8 @@ body.xfocus :is(.appbar, .bottomnav) { display: none; }
 .tab[aria-current="page"]::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: 999px; background: var(--brand-soft); }
 .appbar .icon-btn { margin-right: -10px; }
 .bottomnav { display: none; }
+/* (what slides in is cut at the screen's edge: it never widens the page) */
+#main { overflow-x: clip; }
 .wrap { padding-block: 12px 64px; }
 .page { display: flex; flex-direction: column; gap: 24px; max-width: 1000px; margin: 0 auto; }
 .page > * { min-width: 0; }

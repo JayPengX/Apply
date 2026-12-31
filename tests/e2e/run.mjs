@@ -136,6 +136,13 @@ scenario('what moves', async ok => {
     const knob = await frames(page);
     ok(reducedMotion === 'reduce' ? !knob.length : knob.includes('::before'), reducedMotion === 'reduce' ? 'nothing moves with 減少動態效果 on' : 'a switch\'s knob glides');
     ok((await page.locator('.ans-n b').innerText()) === n, 'the number read is the real one all along');
+    // a page sliding in never makes the screen wider than the phone (held at its first frame, so a slow machine sees the same)
+    await to(page, '[data-school]');
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { document.getAnimations().forEach(a => { a.pause(); a.currentTime = 0; }); r(); }))));
+    const wide = [await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width];
+    ok(wide[0] <= wide[1], `a page sliding in stays inside the screen (${wide.join(' of ')})`);
+    await page.evaluate(() => document.getAnimations().forEach(a => a.finish()));
+    await to(page, '.bnav[data-tab="explore"]');
     // a fold: open, then shut, with or without motion
     await to(page, '[data-tab="path"]');
     await page.waitForSelector('#pathWhy');
