@@ -127,7 +127,6 @@ mark { background: var(--hl); color: var(--hl-ink); padding: 0 .08em; border-rad
 .hi { display: flex; align-items: center; gap: 10px; }
 .hi > .i { color: var(--brand-text); }
 .wide-tile { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; border-radius: 20px; background: var(--surface); text-align: left; }
-.flds + .wide-tile { margin-top: 12px; }
 .wide-tile b { display: block; font-size: 17px; font-weight: 600; line-height: 1.35; }
 .wide-tile small { display: block; font-size: 14px; color: var(--text-2); }
 .wide-tile > .i { color: var(--text-3); }
@@ -170,7 +169,6 @@ mark { background: var(--hl); color: var(--hl-ink); padding: 0 .08em; border-rad
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 14px; line-height: 1.2; white-space: nowrap; }
 .chip .n, .chip .rk { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .chip .rk { color: var(--ok); font-weight: 600; }
-.combomore { margin-top: 8px; }
 .chip.zero:not([aria-pressed="true"]) { color: var(--text-3); }
 .chip[aria-pressed="true"] { border-color: transparent; background: var(--ink); color: var(--on-ink); font-weight: 600; }
 .chip[aria-pressed="true"] :is(.n, .rk) { color: var(--on-ink-2); }
@@ -207,12 +205,11 @@ body.xfocus :is(.appbar, .bottomnav) { display: none; }
 .empty b { font-size: 20px; color: var(--text); }
 /* something folded: its name, one line of what's inside */
 .dfold { border-radius: 20px; padding: 0 16px; background: var(--surface); }
-.dfold > summary, .fmore > summary { display: flex; align-items: center; gap: 8px; min-height: 56px; }
+.dfold > summary { display: flex; align-items: center; gap: 8px; min-height: 56px; }
 .dfold > summary b { flex: none; font-size: 17px; font-weight: 600; }
 .dfold > summary span { flex: 1; min-width: 0; text-wrap: balance; text-align: right; font-size: 14px; color: var(--text-3); }
-.dfold > summary .i, .fmore > summary .i, .grp > summary .i { color: var(--text-3); transition: transform .15s; }
-.fmore > summary .i { margin-left: auto; }
-:is(.dfold, .fmore, .grp)[open] > summary .i { transform: rotate(180deg); }
+.dfold > summary .i, .grp > summary .i { color: var(--text-3); transition: transform .15s; }
+:is(.dfold, .grp)[open] > summary .i { transform: rotate(180deg); }
 .dfold-b { padding: 4px 0 20px; }
 .toast { width: max-content; position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 8px); z-index: 100; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 20px; background: #1f2533; color: #fff; font-size: 14px; font-weight: 600; text-align: center; box-shadow: var(--shadow-2); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -292,6 +289,8 @@ body.xfocus :is(.appbar, .bottomnav) { display: none; }
 /* the 學群 and the schools: a card each, the colour on its tile */
 .flds { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .flds > li { display: grid; min-width: 0; }
+.flds > .fld-q { grid-column: span var(--two); }
+.fld-q .fld-n { white-space: normal; line-height: 1.45; }
 .fld { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: start; gap: 10px; padding: 12px; border: 0; border-radius: 20px; background: var(--surface); text-align: left; }
 .fld-t { min-width: 0; line-height: 1.25; }
 .fld-t b { display: block; font-size: 16px; font-weight: 600; }
@@ -628,7 +627,26 @@ html.pass-open, body:has(dialog[open]:not(.docked)) { overflow: hidden; }
 .sheet-f { display: flex; gap: 8px; padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: var(--surface); }
 .sheet-f .btn.primary { flex: 1; }
 .move .sheet-b { display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
-.filter-panel, .fmore { display: grid; gap: 24px; }
+/* the filters: a card for each question, its choices as equal tiles */
+.filter-panel { display: grid; gap: 10px; }
+.fcard { display: grid; gap: 10px; min-width: 0; padding: 14px; border-radius: 20px; background: var(--surface); box-shadow: var(--edge); }
+.fcard h3 { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; font-size: 17px; font-weight: 600; }
+.fcard .fsub { margin: 6px 0 -2px; }
+.opts { display: grid; gap: 6px; }
+.opts.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.opts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.opt { display: grid; place-content: center; justify-items: center; gap: 1px; min-width: 0; min-height: 56px; padding: 6px 2px; border: 0; border-radius: 14px; background: var(--surface-3); color: var(--text); white-space: nowrap; }
+.opt b { font-size: 15px; font-weight: 600; line-height: 20px; }
+.opt .n { font-size: 13px; line-height: 17px; color: var(--text-2); }
+.opt.zero:not([aria-pressed="true"]) b { color: var(--text-2); }
+.opt[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+.opt[aria-pressed="true"] .n { color: inherit; }
+/* a subject picked here is one to leave out: its colour goes, and it is struck through */
+.skips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.skips .tile { width: 100%; height: 46px; padding: 0; border: 0; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.skips .tile[aria-pressed="true"] { background: var(--surface-3); color: var(--text-2); text-decoration: line-through 2px; }
+.hrow { flex-wrap: nowrap; margin-inline: -14px; padding: 0 14px 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.hrow > * { flex: none; }
 .fsec h3 { margin-bottom: 10px; }
 .fsub { margin: 14px 0 8px; font-size: 14px; color: var(--text-2); }
 .fsec h3 + .fsub { margin-top: 0; }
@@ -637,8 +655,12 @@ html.pass-open, body:has(dialog[open]:not(.docked)) { overflow: hidden; }
 .score-panel { padding: 16px; }
 .more-b { display: flex; flex-direction: column; gap: 12px; padding: 8px 0 4px; }
 .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--text-2); }
-.fcheck { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: 14px; line-height: 1.5; cursor: pointer; }
-.fcheck input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--ink,currentColor); }
+.fcheck { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.fcheck small { display: block; font-size: 13px; line-height: 1.3; color: var(--text-2); }
+.fcheck input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 50px; height: 30px; margin: 0; border-radius: 999px; background: var(--line-2); cursor: pointer; transition: background-color .2s; }
+.fcheck input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(12, 20, 40, .3); transition: transform .28s cubic-bezier(.35, .8, 0, 1.15); }
+.fcheck input:checked { background: var(--ink); }
+.fcheck input:checked::before { transform: translateX(20px); }
 .hbars { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
 .hb { display: grid; align-items: center; font-size: 14px; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "l n" "t t"; gap: 6px 12px; }
 .hb .l { font-weight: 600; overflow-wrap: anywhere; line-height: 1.4; grid-area: l; }
@@ -1244,6 +1266,11 @@ body.xfocus #main { padding-bottom: 0; }
   .many .sp-n { font-size: 14px; }
 }
 @media (max-width: 359px) {
+  .opt b { font-size: 14px; }
+  .opts.three .opt b { font-size: 13px; letter-spacing: -.02em; }
+  .opts, .skips { gap: 4px; }
+  .skips .tile { font-size: 13px; }
+  .fseg button { padding-inline: 2px; font-size: 13px; }
   .spill, .spill.many { gap: 7px; }
   .sp-s { gap: 4px; }
   .spill .tile { width: 36px; }
@@ -1290,6 +1317,7 @@ body.xfocus #main { padding-bottom: 0; }
 }
 @media (min-width: 720px) {
   .flds { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .flds > .fld-q { grid-column: span var(--four); }
   .ans-b { grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 24px; }
   .nxt { width: auto; min-width: 268px; }
   .byseg { align-self: flex-start; min-width: 320px; }
@@ -1300,6 +1328,8 @@ body.xfocus #main { padding-bottom: 0; }
   .hero { padding: 20px; }
   .gains { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .d-body, .d-vd { padding-inline: 20px; }
+  #sheet { width: 640px; }
+  .hrow { scrollbar-width: thin; padding-bottom: 8px; }
   .sheet { inset: 0; margin: auto; width: 560px; max-height: min(86vh, 780px); height: fit-content; border-radius: 28px; }
 }
 @media (min-width: 1100px) {
@@ -1321,10 +1351,10 @@ body.xfocus #main { padding-bottom: 0; }
 }
 /* (What moves when a tap changes the page is motion.js; here is what the stylesheet can do alone.) */
 @media (prefers-reduced-motion: no-preference) {
-  .btn, .chip, .fld, .xt, .wide-tile, .srccard, .r-main, .xp-y, .d-other, .fig, .see, .vt, .spill, .icon-btn { transition: transform .28s cubic-bezier(.35, .8, 0, 1.15), background-color .2s, box-shadow .2s, filter .2s; }
-  :is(.btn, .chip, .fld, .xt, .wide-tile, .srccard, .r-main, .xp-y, .d-other, button.fig, .see, button.vt, .spill, .icon-btn):active:not(:disabled) { transform: scale(.965); transition-duration: .09s; }
+  .btn, .chip, .fld, .xt, .wide-tile, .srccard, .r-main, .xp-y, .d-other, .fig, .see, .vt, .spill, .icon-btn, .opt, .skips .tile { transition: transform .28s cubic-bezier(.35, .8, 0, 1.15), background-color .2s, box-shadow .2s, filter .2s; }
+  :is(.btn, .chip, .fld, .xt, .wide-tile, .srccard, .r-main, .xp-y, .d-other, button.fig, .see, button.vt, .spill, .icon-btn, .opt, .skips .tile):active:not(:disabled) { transform: scale(.965); transition-duration: .09s; }
   .track:active .c.on:last-of-type { transform: scale(1.12); }
-  :is(details.more, .fsec details, .dfold, .fmore, .grp, details.fold, .v-more) > summary .i { transition: transform .28s cubic-bezier(.32, .72, 0, 1); }
+  :is(details.more, .fsec details, .dfold, .grp, details.fold, .v-more) > summary .i { transition: transform .28s cubic-bezier(.32, .72, 0, 1); }
   .toast { transition: opacity .2s, transform .34s cubic-bezier(.35, .8, 0, 1.15); }
   .drawer[open] { animation: drawerIn .36s cubic-bezier(.32, .72, 0, 1); }
   .drawer.docked[open] { animation: dockIn .28s cubic-bezier(.32, .72, 0, 1); }

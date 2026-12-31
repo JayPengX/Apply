@@ -69,7 +69,7 @@ window.Motion = (function () {
     });
     bars(z, a);
     tick();
-    if (z.title && a.title && a.title !== z.title) play(document.querySelector('#dScroll'), [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], 260);
+    if (z.title && a.title && a.title !== z.title) $$('#dBody > *').forEach(el => play(el, [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], 260));
   }
   function bars(z, a) {
     z.bar.forEach((n, k) => {
@@ -85,12 +85,14 @@ window.Motion = (function () {
   /** Another page: a level deeper comes from the right, the way back from the left, a tab or another list rises. */
   function enter(z, from, to, a) {
     const [tabA, inA, dA] = from.split('|'), [tabB, inB, dB] = to.split('|'), way = Math.sign((+dB || 0) - (+dA || 0));
-    const page = document.querySelector('.view:not([hidden]) .page');
-    if (page && (tabA !== tabB || inA !== inB)) play(page, [{ opacity: 0, transform: way ? `translateX(${way * 28}px)` : 'translateY(10px)' }, { opacity: 1, transform: 'none' }], 300);
+    // Only what this change drew is moved, never the page that holds it: the page outlives the change, and a Chrome of 2024
+    // then keeps it as it was under the last sheet, so nothing on it could be tapped (12-31, GitHub's test found it).
+    const off = way && (tabA !== tabB || inA !== inB) ? `translateX(${way * 28}px)` : 'translateY(14px)';
+    $$('.view:not([hidden]) :is(.fhead, .hero)').forEach(el => play(el, [{ opacity: 0, transform: off }, { opacity: 1, transform: 'none' }], 300));
     let i = 0;
     z.at.forEach(n => {
       if (n.el.closest('dialog') || i > 15) return;
-      play(n.el, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], 340, { delay: 30 + i++ * 20, fill: 'backwards' });
+      play(n.el, [{ opacity: 0, transform: off }, { opacity: 1, transform: 'none' }], 340, { delay: 30 + i++ * 20, fill: 'backwards' });
     });
     bars(z, tabA === tabB && inA === inB ? a : null);
     tick();

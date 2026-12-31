@@ -12,7 +12,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const URL_ = process.env.URL || pathToFileURL(join(root, 'dist', 'offline.html')).href; // (the one-file download; tests/e2e/online.mjs: index.html and its data file over HTTP)
 const SCENARIOS = [];
 const scenario = (name, run) => SCENARIOS.push({ name, run });
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined }); // (CHROME: another version, e.g. the older one GitHub's run uses)
 
 async function newPage(ctxOpts = {}) {
   const ctx = await browser.newContext({ acceptDownloads: true, ...ctxOpts });
@@ -141,6 +141,8 @@ scenario('what moves', async ok => {
     await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { document.getAnimations().forEach(a => { a.pause(); a.currentTime = 0; }); r(); }))));
     const wide = [await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width];
     ok(wide[0] <= wide[1], `a page sliding in stays inside the screen (${wide.join(' of ')})`);
+    // (a Chrome of 2024 leaves a page that slid dead to taps once a sheet has been over it: only what is drawn anew moves)
+    ok(await page.evaluate(() => document.getAnimations().every(a => !a.effect.target.matches('main, .view, .wrap, .page, #dScroll'))), 'the page itself never moves, only what is on it');
     await page.evaluate(() => document.getAnimations().forEach(a => a.finish()));
     await to(page, '.bnav[data-tab="explore"]');
     // a fold: open, then shut, with or without motion
@@ -261,7 +263,7 @@ scenario('one count everywhere, on both paths', async ok => {
     await page.waitForSelector(`.pathseg [data-path="${path}"][aria-pressed="true"]`);
     const hero = await num('.ans-n .num');
     ok(hero > 0, `${path}: the answer is ${hero}`);
-    ok((await page.evaluate(() => document.querySelector('[data-act="quizOpen"]').getBoundingClientRect().top - document.querySelector('.flds').getBoundingClientRect().bottom)) >= 12, `${path}: 興趣測驗 stands clear of the tiles`);
+    ok(await page.evaluate(() => { const g = document.querySelector('.flds').getBoundingClientRect(), q = document.querySelector('.flds [data-act="quizOpen"]').getBoundingClientRect(); return Math.abs(g.right - q.right) < 1 && Math.abs(g.bottom - q.bottom) < 1; }), `${path}: 興趣測驗 fills the last row of 學群, no hole beside 其他`);
     ok(await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { const w = document.createTreeWalker(document.querySelector('.ans-n'), 4); let t = ''; while (w.nextNode()) t += w.currentNode.textContent + '|'; r(/\d,\d{3}/.test(t)); })))), `${path}: a number over 999 is never cut at its comma`);
     // 全部: every 系 in one list, in the same place (back doesn't step through it)
     const steps = await page.evaluate(() => history.length);
@@ -349,7 +351,6 @@ scenario('scores, filters, search', async ok => {
   const listed = () => page.locator('.row[data-code]').evaluateAll(els => els.map(e => e.dataset.code));
   await page.click('#explore .topline [data-act="openFilters"]');
   await page.waitForSelector('#sheet[open]');
-  await page.click('#fMore summary');
   await page.click('#sheetBody [data-sat="light"]');
   await page.click('#sheetDone');
   let shown = await listed();
@@ -358,8 +359,7 @@ scenario('scores, filters, search', async ok => {
   for (const k of ['noVisit', 'noInterview']) {
     await page.click('#explore .topline [data-act="openFilters"]');
     const chip = page.locator(`#sheetBody [data-st2="${k}"]`);
-    if (!(await chip.isVisible())) await page.click('#fMore summary');
-    const n = Number(await chip.locator('.n').innerText());
+    const n = Number((await chip.locator('.n').innerText()).replace(/,/g, ''));
     await chip.click();
     ok((await page.locator('#sheetDone').innerText()).replace(/,/g, '') === `看 ${n} 個系`, `${k}: the button says ${n}`);
     await page.click('#sheetDone');
@@ -717,7 +717,6 @@ for (const [label, width] of [['390', 390], ['320', 320]]) scenario(`every scree
   await page.click('[data-field="法政"]');
   await look('a 學群');
   await page.click('#explore .topline [data-act="openFilters"]');
-  await page.click('#fMore summary');
   await look('篩選');
   await page.click('#sheetDone');
   await page.locator('.row .r-main').first().click();

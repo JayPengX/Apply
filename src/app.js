@@ -40,7 +40,7 @@ loadAppData().then(D => {
   const regionLabel = r => (r === '離島' ? r : r + '部');
   const CITY_REGION = {};
   for (const [r, cs] of Object.entries(D.regions)) cs.forEach(c => { CITY_REGION[c] = r; });
-  const CATS = [['一般', '一般組'], ['公費', '公費生'], ['APCS', 'APCS 組'], ['術科', '術科（音樂、美術、體育）'], ['扶弱', '扶弱專組'], ['青儲', '青年儲蓄帳戶組']];
+  const CATS = [['一般', '一般組'], ['公費', '公費生'], ['APCS', 'APCS 組'], ['術科', '術科'], ['扶弱', '扶弱專組'], ['青儲', '青年儲蓄']];
   const DEFAULT_CATS = ['一般', '公費', 'APCS'];
   // 第二階段 filters: the 甄試 chips combine; the 學測 share is one choice (none picked = any share).
   const ST2 = [['noInterview', '不用面試'], ['noWritten', '不用筆試'], ['noVisit', '不用到校甄試']];
@@ -49,7 +49,6 @@ loadAppData().then(D => {
   // 一階組合 filter: only 系 whose 倍率篩選 uses exactly this set of subjects (all stages together).
   const COMBO_OF = Object.fromEntries(D.depts.map(d => [d.c, L.comboKey(d)]));
   const COMBO_KEYS = new Set(Object.values(COMBO_OF).filter(Boolean));
-  const COMBO_TOP = 10; // chips shown before「更多組合」
   // 一階科目 filter: hide 系 that need any of these subjects for 檢定 or 倍率篩選.
   const SKIP_SUBJ = [['國', '國文'], ['英', '英文'], ['數A', '數A'], ['數B', '數B'], ['社', '社會'], ['自', '自然'], ['聽', '英聽']];
   const ST2_TEST = { noInterview: d => !L.hasInterview(d), noWritten: d => !L.hasWritten(d), noVisit: L.noVisit };
@@ -820,9 +819,7 @@ loadAppData().then(D => {
     const strength = x => (has && x.n >= 5 && x.rk && x.rk.top != null ? x.rk.top : Infinity);
     rows.sort((a, b) => (strength(a) - strength(b)) || (b.n - a.n) || (a.k < b.k ? -1 : 1));
     const chipC = x => `<button type="button" class="chip combo${x.n === 0 ? ' zero' : ''}" aria-pressed="${f.combos.includes(x.k)}" data-combo="${esc(x.k)}" title="${esc(comboParts(x.k).map(subj).join('＋'))}">${esc(comboName(x.k))}<span class="n">${x.n}</span>${has ? `<span class="rk">${x.rk ? (x.rk.top != null ? fmtTop(x.rk.top) : x.rk.sum + ' 級分') : '沒考'}</span>` : ''}</button>`;
-    const head = rows.slice(0, COMBO_TOP), rest = rows.slice(COMBO_TOP);
-    const restOn = rest.some(x => f.combos.includes(x.k));
-    return `<div class="chips" role="group" aria-labelledby="comboLab">${head.map(chipC).join('')}</div>${rest.length ? `<details class="combomore" id="comboMore" ${ui.comboOpen || restOn ? 'open' : ''}><summary>${icon('chevR', 'sm')}其他 ${rest.length} 種組合</summary><div class="chips">${rest.map(chipC).join('')}</div></details>` : ''}`;
+    return `<div class="chips hrow" id="comboRow" role="group" aria-labelledby="comboLab">${rows.map(chipC).join('')}</div>`;
   }
   function scopeLabel(f = st.f) {
     const p = [];
@@ -1288,10 +1285,12 @@ loadAppData().then(D => {
   const countHTML = c => (hasScores() ? `<span class="fld-n"><b class="num">${fmtN(c.good)}</b> 個有把握<i class="num">／${fmtN(c.n)}</i></span><span class="fbar" aria-hidden="true"><i style="width:${(c.n ? (c.good / c.n) * 100 : 0).toFixed(1)}%"></i></span>` : `<span class="fld-n"><b class="num">${fmtN(c.n)}</b> 個系</span>`);
   /** 校系 three ways: by 學群, by school, or every 系 in one list. */
   const bySegHTML = () => `<div class="segctl byseg" role="group" aria-label="怎麼找校系">${[['g', '學群'], ['s', '學校'], ['a', '全部']].map(([k, l]) => `<button type="button" data-by="${k}" aria-pressed="${ui.by === k}">${l}</button>`).join('')}</div>`;
-  const quizTile = () => `<button type="button" class="wide-tile" data-act="quizOpen"><span class="tile" style="${hue(LOOK.財經)}">${icon('compass')}</span><span><b>不知道讀什麼？</b><small>興趣測驗，約 5 分鐘</small></span>${icon('chevR', 'sm')}</button>`;
+  /** 興趣測驗 closes the 學群 grid: it takes what is left of the last row (n: the tiles before it), so no hole is left beside 其他. */
+  const quizTile = n => `<li class="fld-q" data-subj="quiz" style="--two:${2 - (n % 2)};--four:${4 - (n % 4)}"><button type="button" class="fld" data-act="quizOpen"><span class="tile" style="${hue(LOOK.財經)}">${icon('compass')}</span><span class="fld-t"><b>興趣測驗</b></span><span class="fld-n">不知道讀什麼？<span class="nw">約 5 分鐘</span></span></button></li>`;
   /** The 學群, the ones that suit these scores (and the 興趣 picked) first. */
   function fieldsHTML(base) {
-    return `<ol class="flds">${groupFit(base).map(x => `<li><button type="button" class="fld" data-field="${esc(x.g)}"><span class="tile" style="${hue(lookOf(x.g))}">${glyph(lookOf(x.g))}</span><span class="fld-t"><b>${esc(x.g)}</b>${x.hol.length ? '<em>符合興趣</em>' : ''}</span>${countHTML(x)}</button></li>`).join('')}</ol>${quizTile()}`;
+    const fit = groupFit(base);
+    return `<ol class="flds">${fit.map(x => `<li><button type="button" class="fld" data-field="${esc(x.g)}"><span class="tile" style="${hue(lookOf(x.g))}">${glyph(lookOf(x.g))}</span><span class="fld-t"><b>${esc(x.g)}</b>${x.hol.length ? '<em>符合興趣</em>' : ''}</span>${countHTML(x)}</button></li>`).join('')}${quizTile(fit.length)}</ol>`;
   }
   /** How hard a school is to get into: the median of its 系 in 115, whatever your scores (smaller = harder). */
   let schRank = null;
@@ -1466,28 +1465,28 @@ loadAppData().then(D => {
     const pool = skip => (ua ? U.depts.filter(u => uPasses(u, skip)) : baseFiltered(skip)).filter(hit);
     const facet = (skip, keys) => { const c = {}; for (const d of pool(skip)) for (const k of keys(d)) c[k] = (c[k] || 0) + 1; return c; };
     const rc = facet('regions', d => [CITY_REGION[d.city]]), oc = facet('own', d => [isPub(d) ? 'pub' : 'pri']);
-    let more = '', iv = '';
+    // everything on the page, a card for each question (Jay 12-31: "look so empty but a lot is under more")
+    const card = (ic, look, title, body, id = '') => `<section class="fcard"${id ? ` id="${id}"` : ''}><h3><span class="tile sm" style="${hue(look)}">${icon(ic)}</span>${title}</h3>${body}</section>`;
+    const opt = (label, on, attr, n) => `<button type="button" class="opt${n === 0 ? ' zero' : ''}" aria-pressed="${on}" ${attr}><b>${esc(label)}</b><span class="n num">${fmtN(n)}</span></button>`;
+    const seg = (label, attr, now, xs) => `<div class="segctl fseg" role="group" aria-label="${label}">${xs.map(([k, l, n]) => `<button type="button" data-${attr}="${k}" aria-pressed="${now === k}">${l}${n != null ? `<span class="muted num"> ${fmtN(n)}</span>` : ''}</button>`).join('')}</div>`;
+    let cards = card('pin', LOOK.地球環境, '哪裡的學校', `<div class="opts five" role="group" aria-label="地區">${REGIONS.map(r => opt(regionLabel(r), f.regions.includes(r), `data-region="${r}"`, rc[r] || 0)).join('')}</div>${seg('公私立', 'own', f.own, [['all', '都要'], ['pub', '公立', oc.pub || 0], ['pri', '私立', oc.pri || 0]])}`);
     if (!ua) {
-      const sc = facet('sat', d => SAT.filter(x => x[3](d)).map(x => x[0]));
-      // chips that combine: each count is what the list would show with that chip on too
+      const sc = facet('sat', d => SAT.filter(x => x[3](d)).map(x => x[0])), cc = facet('cats', catOf);
+      // choices that combine: each count is what the list would show with that one on too
       const p2 = pool('st2'), xc = {}, pk = pool('skip'), kc = {};
       for (const [k] of ST2) xc[k] = p2.filter(d => ST2_TEST[k](d) && f.st2.every(x => x === k || ST2_TEST[x](d))).length;
       for (const [k] of SKIP_SUBJ) { const ks = f.skip.includes(k) ? f.skip : [...f.skip, k]; kc[k] = pk.filter(d => !L.stage1Uses(d, ks)).length; }
       const nUntaken = hasScores() ? pool('untaken').filter(usesUntaken).length : 0;
-      const st2 = ks => ST2.filter(x => ks.includes(x[0])).map(([k, l]) => chip(l, f.st2.includes(k), `data-st2="${k}"`, xc[k])).join('');
-      iv = `<div class="fsec"><h3>甄試</h3><div class="chips">${st2(['noInterview'])}</div></div>`;
-      const on = f.st2.some(k => k !== 'noInterview') || f.sat !== 'all' || f.skip.length || f.combos.length || f.untaken || catsChanged();
-      more = `<details class="fmore" id="fMore" ${ui.fMore || (ui.fMore == null && on) ? 'open' : ''}><summary><b>更多條件</b>${icon('chevD', 'sm')}</summary>
-        <div class="fsec"><h3>二階</h3><div class="chips">${st2(['noWritten', 'noVisit'])}</div><p class="fsub" id="satLab">學測佔總成績</p><div class="chips" role="group" aria-labelledby="satLab">${SAT.map(([k, l]) => chip(l, f.sat === k, `data-sat="${k}"`, sc[k] || 0)).join('')}</div></div>
-        <div class="fsec"><h3>一階</h3><p class="fsub" id="skipLab">不要用到這些科目</p><div class="chips" role="group" aria-labelledby="skipLab">${SKIP_SUBJ.map(([k, l]) => chip(l, f.skip.includes(k), `data-skip="${k}"`, kc[k])).join('')}</div>
-          ${hasScores() ? `<label class="fcheck"><input type="checkbox" id="untakenBox" ${f.untaken ? 'checked' : ''}> 也列出用到我沒考科目的系<span class="muted num"> ${nUntaken}</span></label>` : ''}
-          <p class="fsub" id="comboLab">只看篩這組科目的</p>${comboChips(pool('combos'))}</div>
-        <div class="fsec" id="catsBox"><h3>特殊組別</h3><div class="chips">${CATS.map(([k, l]) => chip(l, f.cats.includes(k), `data-cat="${k}"`)).join('')}</div></div></details>`;
+      cards += card('users', LOOK.社會心理, '二階怎麼考', `<div class="opts three" role="group" aria-label="二階不用什麼">${ST2.map(([k, l]) => opt(l, f.st2.includes(k), `data-st2="${k}"`, xc[k])).join('')}</div>
+          <p class="fsub">學測佔總成績</p>${seg('學測佔總成績', 'sat', f.sat, [['all', '都可以'], ...SAT.map(([k, l]) => [k, l])])}`)
+        + card('book', LOOK.法政, '一階看哪些科', `<p class="fsub" id="skipLab">點掉不想用到的科目</p><div class="skips" role="group" aria-labelledby="skipLab">${SKIP_SUBJ.map(([k, l]) => `<button type="button" class="tile" style="${hue(SUBJ_LOOK[k])}" aria-pressed="${f.skip.includes(k)}" aria-label="不要用到${l}，剩 ${kc[k]} 個系" data-skip="${k}">${k === '聽' ? '英聽' : ABBR[k]}</button>`).join('')}</div>
+          ${hasScores() ? `<label class="fcheck"><span>也看要考我沒考科目的系<small class="num">${fmtN(nUntaken)} 個</small></span><input type="checkbox" role="switch" id="untakenBox" ${f.untaken ? 'checked' : ''}></label>` : ''}
+          <p class="fsub" id="comboLab">只看篩這組科目的</p>${comboChips(pool('combos'))}`)
+        + card('shield', LOOK.管理, '特殊組別', `<div class="opts three" role="group" aria-label="特殊組別">${CATS.map(([k, l]) => opt(l, f.cats.includes(k), `data-cat="${k}"`, cc[k] || 0)).join('')}</div>`, 'catsBox');
     }
-    keepFocus($('#sheetBody'), () => {
-      $('#sheetBody').innerHTML = `<div class="filter-panel" id="filterPanel"><div class="fsec"><h3>地區</h3><div class="chips" role="group" aria-label="地區">${REGIONS.map(r => chip(regionLabel(r), f.regions.includes(r), `data-region="${r}"`, rc[r] || 0)).join('')}</div></div>
-        <div class="fsec"><h3>學校</h3><div class="segctl fseg" role="group" aria-label="公私立">${[['all', '都要'], ['pub', '公立'], ['pri', '私立']].map(([k, l]) => `<button type="button" data-own="${k}" aria-pressed="${f.own === k}">${l}${k !== 'all' ? `<span class="muted num"> ${oc[k] || 0}</span>` : ''}</button>`).join('')}</div></div>${iv}${more}</div>`;
-    });
+    const at = ($('#comboRow') || {}).scrollLeft;
+    keepFocus($('#sheetBody'), () => { $('#sheetBody').innerHTML = `<div class="filter-panel" id="filterPanel">${cards}</div>`; });
+    if (at) $('#comboRow').scrollLeft = at;
     $('#sheetDone').textContent = `看 ${fmtN(pool().length)} 個系`;
     $('#sheetReset').disabled = !filterCount();
   }
@@ -3207,7 +3206,7 @@ loadAppData().then(D => {
       ACTIONS.obDone();
     },
     xquick: b => { setTab('exam'); EX.quickStart(b.dataset.subj); },
-    showCats: () => { ui.fMore = true; ACTIONS.openFilters(); const el = $('#catsBox'); el.scrollIntoView({ block: 'center' }); const c = el.querySelector('.chip'); if (c) c.focus({ preventScroll: true }); },
+    showCats: () => { ACTIONS.openFilters(); const el = $('#catsBox'); el.scrollIntoView({ block: 'center' }); const c = el.querySelector('button'); if (c) c.focus({ preventScroll: true }); },
     clearScores: () => { st.scores = DEFAULT().scores; ui.shown = {}; render(); toast('已清除學測級分'); },
     resetFilters: () => { st.f = { ...DEFAULT().f, path: st.f.path, sort: st.f.sort }; ui.shown = {}; render(); },
     resetCats: () => { st.f.cats = DEFAULT_CATS.slice(); ui.shown = {}; render(); },
@@ -3420,13 +3419,11 @@ loadAppData().then(D => {
       if (EX.onToggle(ev)) return;
       const el = ev.target, id = el.id;
       if (id === 'moreScores') ui.more = el.open;
-      if (id === 'fMore') ui.fMore = el.open;
       if (id === 'planMore') ui.planMore = el.open;
       if (id === 'holMore') ui.holOpen = el.open;
       if (el.dataset && el.dataset.dfold) ui.dOpen[el.dataset.dfold] = el.open;
       // (a fold also says 'toggle' when it is drawn open: only a tap changes what is kept)
       if (el.dataset && el.dataset.grp && el.open !== !!$('.list', el)) { ui.fold[el.dataset.grp] = el.open; renderExplore(); }
-      if (id === 'comboMore') ui.comboOpen = ev.target.open;
       if (id === 'mockRef') ui.mockRefOpen = ev.target.open;
       if (id === 'pathWhy' && ui.whyOpen !== ev.target.open) { ui.whyOpen = ev.target.open; if (ui.whyOpen) render(); }
     }, true);
