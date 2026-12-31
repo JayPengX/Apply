@@ -393,6 +393,17 @@ scenario('scores, filters, search', async ok => {
   await page.waitForFunction(() => /臺灣大學/.test(document.querySelector('#xBody .row .sch')?.textContent || '') && /個系/.test(document.querySelector('#xBody .quiet')?.textContent || '') && /法律/.test(document.querySelector('#xBody .row .dn')?.textContent || ''));
   const why = await page.locator('details[data-grp="hard"] .row').first().innerText();
   ok(why.includes('法律') && /檢定沒過：.*數學B差/.test(why), 'NTU law is stopped by the 數B 檢定: ' + why.replace(/\s+/g, ' '));
+  // Jay 12-31: 高雄法律 found nothing. A place (part of a school's name, a city, 南部, 國立), a nickname, either way round
+  const find = async (q, want) => { await page.fill('#q', q); return page.waitForFunction(w => document.querySelector('#xBody').innerText.includes(w), want, { timeout: 4000 }).then(() => true, () => false); };
+  for (const [q, want] of [['高雄法律', '國立高雄大學\n法律學系'], ['xyz', '沒有符合'], ['法律高雄', '國立高雄大學\n法律學系'], ['南部法律', '國立成功大學\n法律學系'], ['台中資工', '國立中興大學\n資訊工程學系'], ['交大資工', '國立陽明交通大學\n資訊工程學系'], ['台師大英文', '國立臺灣師範大學\n英語學系'], ['法律 私立', '東吳大學\n法律學系'], ['高大法', '國立高雄大學\n法律學系'], ['高法', '國立高雄大學\n法律學系'], ['成電機', '國立成功大學\n電機工程學系'], ['政法', '國立政治大學\n法律學系'], ['高雄', '國立中山大學']]) ok(await find(q, want), `search「${q}」 → ${want.replace('\n', ' ')}`);
+  await find('師大', '國立臺灣師範大學');
+  ok(!(await page.locator('#xBody').innerText()).includes('彰化師範'), '師大 is one school, not every 師範大學');
+  await find('面試', '個系');
+  ok((await page.locator('#xBody .row').count()) > 5, 'a word of the 分則 (面試) is still found');
+  ok(await find('高醫法律', '沒有這個校系') && (await page.locator('#xBody [data-q]').allInnerTexts()).join() === '高醫,法律', '高醫法律 does not exist: the two halves are offered');
+  await page.click('#xBody [data-q="法律"]');
+  await page.waitForSelector('#xBody .row');
+  ok((await page.inputValue('#q')) === '法律' && (await page.locator('#xBody .row').count()) > 3, 'and a tap searches one');
   for (const [q, want] of [['東吳法律', '東吳大學法律學系'], ['台大法律', '臺灣大學法律學系'], ['政大外交', '政治大學外交學系']]) {
     await page.fill('#q', q);
     const hit = await page.waitForFunction(w => { const r = document.querySelector('.row .r-t'); return r && r.textContent.includes(w); }, want, { timeout: 4000 }).then(() => true, () => false);

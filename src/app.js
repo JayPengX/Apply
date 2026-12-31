@@ -779,28 +779,94 @@ loadAppData().then(D => {
     return true;
   }
   const normQ = x => x.toLowerCase().replace(/台/g, '臺');
-  const setQ = q => { ui.q = q; const x = normQ(q.trim()); qTerms = x ? x.split(/[\s,，、]+/).filter(Boolean) : []; };
+  /**
+   * How each word is read, decided once as it is typed (a Map: word → 'text', 'split' or 'short'):
+   * 'name': many 系 have it in their name (法律, 資工): names only.
+   * 'text': a word of the 分則 (面試): looked for in everything a 系 says.
+   * 'split': a place and a 系 stuck together (高雄法律, 交大資工, 師大英文): names only, so no 系 comes up for a word in its notes.
+   * 'short': one letter for the school too (高法, 成電機): only when nothing anywhere has the word as it stands.
+   */
+  let qRead = new Map();
+  const setQ = q => {
+    ui.q = q;
+    const x = normQ(q.trim());
+    qTerms = x ? x.split(/[\s,，、+＋]+/).filter(Boolean) : [];
+    qRead = new Map(qTerms.map(t => [t, readWord(t)]));
+  };
+  function readWord(t) {
+    if (t.length < 2 || !/[\u4e00-\u9fff]/.test(t) || placeWord(t)) return 'text';
+    const all = U ? [...D.depts, ...U.depts] : D.depts;
+    // (long, and no name has it whole: 企業管理臺北 is a place and a 系, not letters found here and there in a name)
+    if (t.length > 3 && !all.some(d => nameHay(d).includes(t)) && all.some(d => splitHit(t, d))) return 'split';
+    let n = 0;
+    for (const d of D.depts) if (nameHit(t, d) && ++n > 5) return 'name';
+    if (!n && U) n = U.depts.filter(d => nameHit(t, d)).length;
+    if (all.filter(d => hay(d).includes(t)).length < 10 && !all.some(d => nameHay(d).includes(t)) && all.some(d => shortHit(t, d))) return 'short';
+    return n || all.some(d => splitHit(t, d)) ? 'split' : 'text';
+  }
   /** a, b, c in order inside s (資工 → 資訊工程, 企管 → 企業管理). */
   const subseq = (t, s) => { let i = 0; for (const ch of s) if (ch === t[i] && ++i === t.length) return true; return false; };
-  // what students type for a school: 東吳大學, 東吳, 臺大, 臺灣大學
+  // what students call a school besides its name and its short name on the tiles
+  const NICK = { 國立臺灣大學: 'ntu', 國立政治大學: 'nccu', 國立成功大學: 'ncku', 國立清華大學: 'nthu', 國立中興大學: 'nchu', 國立中山大學: 'nsysu', 國立中正大學: 'ccu', 國立臺北大學: 'ntpu', 國立陽明交通大學: 'nycu 交大 陽明 陽明交大 陽交大', 國立臺灣師範大學: 'ntnu 臺師大 臺灣師大', 國立高雄師範大學: '高師大', 國立彰化師範大學: '彰師大', 國立臺北藝術大學: '北藝大', 國立臺灣藝術大學: '臺藝大', 國立臺南藝術大學: '南藝大', 國立臺中教育大學: '中教大', 國立臺北教育大學: '北教大 國北教 國北教大', 臺北市立大學: '市北大 市北教', 義守大學: '義大', 國立中央大學: 'ncu 中大', 中國文化大學: '文大', 國立臺灣海洋大學: '海洋大學', 國立體育大學: '國體 國體大', 國立臺灣體育運動大學: '臺體 臺體大', 臺北醫學大學: '北醫大', 高雄醫學大學: '高醫大', 中山醫學大學: '中山醫大', 中國醫藥大學: '中國醫大', 亞洲大學: '亞大', 國立聯合大學: '聯大', 國立宜蘭大學: '宜大', 國立金門大學: '金大' };
+  // what students type for a school: 東吳大學, 東吳, 臺大, 臺灣大學, 交大
   const ALIAS = new Map();
-  const aliasesOf = d => { let a = ALIAS.get(d.sid); if (!a) { const n = sch(d); a = [...new Set([n, n.replace(/^國立/, ''), schShort(d)])].map(normQ).sort((x, y) => y.length - x.length); ALIAS.set(d.sid, a); } return a; };
+  const aliasesOf = d => { let a = ALIAS.get(d.sid); if (!a) { const n = sch(d); a = [...new Set([n, n.replace(/^國立/, ''), schShort(d), ...(NICK[n] || '').split(' ').filter(Boolean)])].map(normQ).sort((x, y) => y.length - x.length); ALIAS.set(d.sid, a); } return a; };
+  const initialOf = (c, d) => c !== '國' && aliasesOf(d).some(a => a[0] === c);
   let schoolNames = null;
-  const isSchoolName = t => (schoolNames = schoolNames || new Set(D.depts.flatMap(aliasesOf))).has(t);
+  const isFullAlias = t => (schoolNames = schoolNames || new Set(D.depts.flatMap(aliasesOf))).has(t);
+  const schoolPart = new Map(); // (part of a school's name too: 師範大學)
+  const isSchoolName = t => { let v = schoolPart.get(t); if (v == null) { v = isFullAlias(t) || [...schoolNames].some(a => a.includes(t)); if (schoolPart.size > 500) schoolPart.clear(); schoolPart.set(t, v); } return v; };
   /**
    * One search word: anywhere in the 校系's text, or a school name stuck to a 系 (東吳法律, 政大企管),
    * or a 系 abbreviation whose characters appear in order in its name (資工, 財金, 外文).
    */
   function termHit(t, d, h) {
     // a school's own name (臺大, 臺灣大學) finds that school, not every 系 whose text has the word in it
-    if (/大(學)?$/.test(t) && isSchoolName(t)) return aliasesOf(d).some(a => a.includes(t));
+    if (/(大(學)?|^[a-z]+)$/.test(t) && isSchoolName(t)) return aliasesOf(d).some(a => (isFullAlias(t) ? a === t : a.includes(t))); // 師大 is not 高師大
     if (h.includes(t)) return true;
     const n = normQ(d.n);
-    for (const a of aliasesOf(d)) if (t.length > a.length && t.startsWith(a)) { const r = t.slice(a.length); if (h.includes(r) || (r.length >= 2 && subseq(r, n))) return true; }
+    for (const a of aliasesOf(d)) if (t.length > a.length && t.startsWith(a)) { const r = t.slice(a.length); if (whatHit(r, d) || (r.length > 1 && h.includes(r))) return true; }
     return t.length >= 2 && /[\u4e00-\u9fff]/.test(t) && subseq(t, n);
   }
+  /** Where a 系 is, as people say it: part of the school's name (高雄, 師範), its city, 南部, 國立 or 私立. */
+  const placeHit = (p, d) => { const k = `${p}|${d.sid}|${d.city}`; let v = placeMemo.get(k); if (v == null) { if (placeMemo.size > 5e4) placeMemo.clear(); placeMemo.set(k, v = isPlace(p, d)); } return v; }, placeMemo = new Map();
+  const isPlace = (p, d) => p.length > 1 && p !== '大學' && ((placeWord(p) ? regionLabel(CITY_REGION[d.city]) === p || (isPub(d) ? ['國立', '公立'] : ['私立']).includes(p) : aliasesOf(d).some(a => a.startsWith(p)) || normQ(sch(d)).includes(p) || normQ(d.city).startsWith(p)));
+  const WHAT1 = { 法: '法律' }; // (one letter that is more than one thing: not 法國語文)
+  /** Is this the 系, by its name: 法律, 法律系, 資工, 法. */
+  const whatHit = (w, d) => {
+    const r = w.replace(/(科系|系所|學系|系)$/, '') || w, n = normQ(d.n);
+    return r.length === 1 ? n.includes(WHAT1[r] || r) : n.includes(r) || d.g.some(g => g.includes(r)) || subseq(r, n);
+  };
+  /** Every way to cut a word in two, a place first (高雄法律) or last (法律高雄): [place, 系]. */
+  const cutMemo = new Map(), wayMemo = new Map();
+  const memo = (m, k, f) => { let v = m.get(k); if (!v) { if (m.size > 500) m.clear(); m.set(k, v = f(k)); } return v; };
+  const cuts = k => memo(cutMemo, k, t => Array.from({ length: Math.max(0, t.length - 2) }, (_, i) => i + 2).flatMap(i => [[t.slice(0, i), t.slice(i)], ...(t.length - i > 1 ? [[t.slice(-i), t.slice(0, -i)]] : [])]));
+  const splitHit = (t, d) => ways(t).some(x => cuts(x).some(([p, w]) => placeHit(p, d) && whatHit(w, d)) || (x.length > 2 && whatHit(x, d)));
+  const shortHit = (t, d) => splitHit(t, d) || (initialOf(t[0], d) && ways(t.slice(1)).some(w => whatHit(w, d)));
+  const nameHay = d => { let h = nameCache.get(d); if (!h) nameCache.set(d, h = normQ(`${sch(d)} ${schShort(d)} ${d.n} ${d.c} ${d.g.join(' ')}`)); return h; }, nameCache = new Map();
+  // one 系, two spellings: 英文系 is 英語學系 at some schools, 都市計畫 is 都市計劃
+  const ways = k => memo(wayMemo, k, t => [t, ...[['英文', '英語'], ['英語', '英文'], ['計畫', '計劃']].filter(([a]) => t.includes(a)).map(([a, b]) => t.replace(a, b))]);
+  const placeWord = t => ['國立', '公立', '私立'].includes(t) || REGIONS.some(r => regionLabel(r) === t);
+  // (a city alone, 高雄 or 高雄市, is every school in it)
+  const nameHit = (t, d) => (placeWord(t) ? placeHit(t, d) : (t.length > 1 && normQ(d.city).startsWith(t)) || ways(t).some(x => termHit(x, d, nameHay(d))));
+  const wordHit = (t, d) => {
+    const how = qRead.get(t);
+    return nameHit(t, d) || (how === 'short' ? shortHit(t, d) : how === 'split' ? splitHit(t, d) : how === 'text' && !placeWord(t) && termHit(t, d, hay(d)));
+  };
   /** Does what was typed in the search find this 系? */
-  const qHit = d => { const h = hay(d); return qTerms.every(t => termHit(t, d, h)); };
+  const qHit = d => qTerms.every(t => wordHit(t, d));
+  /** What comes first: the 系 whose name begins with what was typed (醫學系 before 牙醫, 高法: 法律學系 before 政治法律學系), then any name that has it, then a match elsewhere. */
+  const qNear = d => {
+    const n = normQ(d.n), leads = t => Array.from({ length: t.length }, (_, i) => t.slice(i)).some(x => x !== '系' && n.startsWith(x));
+    return qTerms.some(leads) ? 0 : qTerms.every(t => qRead.get(t) !== 'text' || nameHit(t, d)) ? 1 : 2;
+  };
+  /** Nothing found: the place and the 系 that were typed do exist, just not together (高醫法律). */
+  function qHalves() {
+    const all = isUac() ? U.depts : D.depts;
+    if (all.some(qHit)) return []; // (it does exist: a filter leaves it out)
+    const c = qTerms.length === 1 && qTerms[0].length > 3 && cuts(qTerms[0]).find(([p, w]) => all.some(d => placeHit(p, d)) && w.length > 1 && all.some(d => whatHit(w, d)));
+    return c || [];
+  }
   const isUac = () => !!U && st.f.path === 'uac';
   // One set of filters for the whole app: each list is worked out once per change.
   const BF = new Map();
@@ -1409,7 +1475,7 @@ loadAppData().then(D => {
   const sortBar = n => (n > 1 ? `<label class="sortbar"><span>${hasScores() ? '有把握的先，再' : '排序'}</span><span class="selectbox"><select id="sort">${sortsNow().map(([k, t]) => `<option value="${k}" ${k === sortKey() ? 'selected' : ''}>${t}</option>`).join('')}</select>${icon('chevD', 'sm')}</span></label>` : '');
   /** A search's name matches first, then the order picked. */
   function ordered(list) {
-    const N = new Map(qTerms.length ? list.map(d => { const h = normQ(`${sch(d)} ${schShort(d)} ${d.n} ${d.c} ${d.g.join(' ')}`); return [d, qTerms.every(t => termHit(t, d, h)) ? 0 : 1]; }) : []);
+    const N = new Map(qTerms.length ? list.map(d => [d, qNear(d)]) : []);
     const nm = d => N.get(d) || 0, k = sortKey();
     const day = d => (d.idays && d.idays.length ? d.idays.slice().sort()[0] : '99'), tier = new Map(list.map(d => [d, L.TIERS.indexOf(xTier(d))]));
     // no 115 門檻, no 甄試 and no 名額 go last; a 系 whose 檢定 you miss goes after the ones you could still reach
@@ -1432,6 +1498,8 @@ loadAppData().then(D => {
   };
   /** A list of 系 in its groups: 有把握 and 差一點 open, 很難 and 沒有去年資料 folded (open in a search: what you typed must show). */
   function groupsHTML(list) {
+    const halves = !list.length ? qHalves() : [];
+    if (halves.length) return `<div class="empty"><b>沒有這個校系</b><div class="chips">${halves.map(x => `<button type="button" class="chip" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`;
     if (!list.length) return `<div class="empty"><b>沒有符合的校系</b><button class="btn" type="button" data-act="${filterCount() ? 'resetFilters' : 'clearQ'}">${filterCount() ? '清除篩選' : '清除搜尋'}</button></div>`;
     if (!hasScores()) return rowsHTML(ordered(list), 'all');
     const by = { good: [], near: [], hard: [], none: [] };
@@ -3400,6 +3468,7 @@ loadAppData().then(D => {
       if (ds.field) { setTab('explore', false, ds.field); return; }
       if (ds.school) { setTab('explore', false, '@' + ds.school); return; }
       if (ds.area != null) { ui.area = ds.area === ui.area ? '' : ds.area; render(); return; }
+      if (ds.q) { useQ(ds.q); render(); return; }
       if (ds.by) { setBy(ds.by); return; }
       if (ds.pway) { ui.pwWay = ds.pway; render(); return; }
       if (ds.see) { ui.fold[ds.see] = true; setBy('a'); const g = $(`[data-grp="${ds.see}"]`); if (g) g.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
