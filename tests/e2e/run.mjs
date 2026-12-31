@@ -527,6 +527,20 @@ scenario('候選, 志願, 準備清單, 報告', async ok => {
   const [pdf] = await Promise.all([page.waitForEvent('download'), page.click('#report [data-act="repPdf"]')]);
   const pdfText = readFileSync(await pdf.path()).toString('latin1');
   ok(png.suggestedFilename().endsWith('.png') && readFileSync(await png.path()).subarray(1, 4).toString() === 'PNG' && /^%PDF-1\.4/.test(pdfText) && Number((/\/Count (\d+)/.exec(pdfText) || [])[1]) >= 2 && /%%EOF\s*$/.test(pdfText), `存成圖片 saves a PNG and 存成 PDF an A4 PDF of ${(/\/Count (\d+)/.exec(pdfText) || [])[1]} pages`);
+  // Jay 12-31: "maybe they only want school in certain area or … law": the report covers what is picked, its words and its picture
+  await page.click('#rpScope [data-rgroup="法政"]');
+  await page.click('#rpScope [data-rregion="北"]');
+  await page.click('#rpScope [data-rep="plan"]');
+  await page.waitForSelector('#rpPrev[aria-busy="false"] img');
+  const cut = await page.evaluate(() => {
+    const { D, st } = window.__app, t = document.querySelector('#report .rp-text').value, by = Object.fromEntries(D.depts.map(d => [d.c, d]));
+    const list = [...t.slice(t.indexOf('## 其他可以考慮的校系')).matchAll(/（(\w{5,7})）/g)].map(m => by[m[1]]).filter(Boolean);
+    return { n: list.length, all: list.every(d => d.g.includes('法政') && D.regions['北'].includes(d.city)), says: t.includes('只看：法政 · 北部'), plan: t.includes('## 我的志願'), schools: t.includes('法政最有機會的學校'), alt: document.querySelector('#rpPrev img').alt, main: st().f.regions.length };
+  });
+  ok(cut.n > 5 && cut.all && cut.says && !cut.plan && cut.schools && cut.alt.includes('只看 法政 · 北部') && cut.main === 0, `the report can be only 法政 in the north, without the 志願, and 校系 keeps its own filters (${JSON.stringify(cut)})`);
+  await page.click('#rpScope [data-act="repAll"]');
+  await page.waitForSelector('#rpPrev[aria-busy="false"] img');
+  ok(!(await page.inputValue('#report .rp-text')).includes('只看：'), '全部都看 takes it all back');
   await page.locator('#report details:has([data-act="csvPlan"]) summary').click();
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#report [data-act="csvPlan"]')]);
   ok(dl.suggestedFilename().endsWith('.csv'), 'the 志願 alone download as CSV');
@@ -731,6 +745,11 @@ for (const [label, width] of [['390', 390], ['320', 320]]) scenario(`every scree
   await go(page, 'plan');
   await page.click('[data-act="planEdit"]');
   await look('志願, 調整');
+  await page.evaluate(() => document.querySelector('#plan [data-act="reportOpen"]').click());
+  await page.click('#rpScope [data-rgroup="法政"]');
+  await page.waitForSelector('#rpPrev[aria-busy="false"] img');
+  await look('完整報告');
+  await page.click('#report [data-act="repClose"]');
   await page.click('#scorePill');
   await look('成績 sheet');
   await page.click('#ctxSheet [data-act="dlgClose"]');

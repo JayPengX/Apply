@@ -103,7 +103,7 @@
       mark(ctx, M, 72, 120);
       ctx.fillStyle = '#fff'; ctx.font = font(700, 58); ctx.fillText(spec.title, M + 150, 128);
       ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.font = font(500, 30); ctx.fillText(spec.sub, M + 150, 180);
-      ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = font(500, 26); ctx.fillText('大學選系 · jaypengx.com/apply', M, 290);
+      ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = font(500, 26); ctx.fillText(spec.scope ? wrap(ctx, spec.scope, IN)[0] : '大學選系 · jaypengx.com/apply', M, 290);
     });
     y = 340 + 32;
     cut();
@@ -144,6 +144,23 @@
           wrap(ctx, f.label, tw - 48).slice(0, 2).forEach((l, j) => ctx.fillText(l, x + 26, top + 130 + j * 30));
         }));
         h += 184 + 28;
+      }
+      // how everything it covers splits: 有把握, 差一點, 很難
+      const split = spec.split || [], all = split.reduce((a, x) => a + x.n, 0);
+      if (all) {
+        const at2 = at + h, bw = IN - 2 * P - (split.length - 1) * 6;
+        parts.push((ctx, yy) => {
+          const min = 14, room = bw - min * split.length;
+          let x = M + P, lx = M + P;
+          split.forEach(s => {
+            const w = min + room * (s.n / all);
+            ctx.fillStyle = C.t[s.tier]; rr(ctx, x, yy + at2, w, 26, 13); ctx.fill(); x += w + 6;
+            ctx.beginPath(); ctx.arc(lx + 9, yy + at2 + 59, 9, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = C.text; ctx.font = font(600, 26);
+            const l = `${s.label} ${s.n.toLocaleString('en-US')}`; ctx.fillText(l, lx + 28, yy + at2 + 68); lx += ctx.measureText(l).width + 64;
+          });
+        });
+        h += 100;
       }
       if (spec.verdict) {
         m.font = font(600, 28);
@@ -261,7 +278,7 @@
       return rows.length * 64 - 10;
     }, { sub });
     if (spec.boost.length) bars('怎麼進步', spec.boost, '加哪一科、加到幾級分，落點變好的系最多');
-    if (spec.groups.length) bars('最有機會的學群', spec.groups, '有把握的系 / 這個學群的系');
+    if (spec.groups.length) bars(spec.groupsTitle || '最有機會的學群', spec.groups, spec.groupsSub || '有把握的系 / 這個學群的系');
 
     // 還可以考慮: a pill and a name a line
     const more = spec.more || {};
@@ -277,9 +294,11 @@
               const t0 = yy + t;
               ctx.fillStyle = C.t[r.tier]; ctx.beginPath(); ctx.arc(M + P + 10, t0 + 26, 10, 0, Math.PI * 2); ctx.fill();
               ctx.fillStyle = C.ink; ctx.font = font(600, 28); ctx.fillText(wrap(ctx, r.name, IN - 2 * P - 220)[0] || '', M + P + 36, t0 + 36);
+              if (r.sub) { ctx.fillStyle = C.muted; ctx.font = font(500, 23); ctx.fillText(wrap(ctx, r.sub, IN - 2 * P - 60)[0] || '', M + P + 36, t0 + 70); }
               if (r.top) { ctx.fillStyle = C.muted; ctx.font = font(600, 24); ctx.textAlign = 'right'; ctx.fillText(r.top, W - M - P, t0 + 36); ctx.textAlign = 'left'; }
             });
-            h += 54;
+            cuts.push(y + t); // (a PDF page may break between two)
+            h += r.sub ? 92 : 54;
           });
         };
         list('', more.good || []);

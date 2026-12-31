@@ -1223,9 +1223,16 @@ body.xfocus #main { padding-bottom: 0; }
 .adv-form textarea { flex: 1; min-height: 44px; max-height: 120px; resize: none; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 16px; background: var(--surface); color: var(--text); }
 .adv-form .btn { min-height: 44px; }
 .adv-lock { font-size: 14px; color: var(--text-2); margin: 0; }
-.rp-act { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
-.rp-act .btn { justify-content: center; }
-.rp-opt { margin-top: 12px; font-size: 14px; }
+.rp-act .btn { flex: 1; justify-content: center; padding-inline: 8px; white-space: nowrap; }
+.rp-act .btn.primary { flex: 1.3; }
+#rpScope h3 small { display: block; font-size: 13px; font-weight: 500; color: var(--text-2); }
+#rpScope h3 .textbtn { margin-left: auto; font-size: 14px; }
+.opts.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#rpScope .opt { min-height: 44px; }
+#rpScope .four .opt:nth-child(4n + 3):last-child { grid-column: span 2; }
+#rpScope .four .opt b { font-size: 14px; }
+.rp-sw { display: grid; margin-top: 4px; }
+.rp-prev[aria-busy="true"] img { opacity: .45; }
 .rp-prev { margin-top: 14px; border-radius: 20px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--line); min-height: 360px; display: grid; place-items: center; }
 .rp-prev img { display: block; width: 100%; height: auto; }
 .rp-prev .hint { padding: 24px; }
@@ -1269,6 +1276,7 @@ body.xfocus #main { padding-bottom: 0; }
   .opt b { font-size: 14px; }
   .opts.three .opt b { font-size: 13px; letter-spacing: -.02em; }
   .opts, .skips { gap: 4px; }
+  #rpScope .four .opt b { font-size: 13px; letter-spacing: -.02em; }
   .skips .tile { font-size: 13px; }
   .fseg button { padding-inline: 2px; font-size: 13px; }
   .spill, .spill.many { gap: 7px; }

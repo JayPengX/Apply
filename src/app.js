@@ -1153,7 +1153,7 @@ loadAppData().then(D => {
     return out;
   }
   /** The 學群 worth putting in the report: big enough to mean something. */
-  const topGroups = () => groupFit(scopeDepts()).filter(x => x.g !== '其他' && x.n >= 5).slice(0, 6);
+  const topGroups = (scope = scopeDepts()) => groupFit(scope).filter(x => x.g !== '其他' && x.n >= 5).slice(0, 6);
   /** The 興趣測驗 dialog: one activity at a time, then the profile and the 3-letter code. */
   function renderQuiz() {
     const body = $('#qBody'), a = st.quiz;
@@ -2111,11 +2111,11 @@ loadAppData().then(D => {
     return null;
   }
   /** The next few things worth doing, most urgent first: [{state, title, body}] (the report's 接下來; 升學顧問 reads it too). */
-  function nextSteps(P) {
+  function nextSteps(P, plan = true) {
     const out = [], has = hasScores();
     const no = d => P.indexOf(d) + 1, nm = d => `${schShort(d)} ${d.n}`;
     if (!has) out.push({ state: 'info', title: '先輸入成績', body: '學測級分、模考或目標分數都可以，每個系就會標出落點。' });
-    if (!P.length) out.push({ state: 'info', title: '排 6 個志願', body: '在「校系」按 ＋ 加入候選，再排進志願。' });
+    if (plan && !P.length) out.push({ state: 'info', title: '排 6 個志願', body: '在「校系」按 ＋ 加入候選，再排進志願。' });
     if (has && P.length) {
       P.filter(d => tierOf(d) === '不符').forEach(d => out.push({ state: 'bad', title: `換掉第 ${no(d)} 志願 ${nm(d)}`, body: `${tw(EV.get(d.c).reasons[0] || '')}，一定進不了一階。` }));
       const byDay = {};
@@ -2136,22 +2136,42 @@ loadAppData().then(D => {
     if (next) out.push({ state: 'info', title: `${next[2].replace(/（.*$/, '')}：${L.fmtDay(next[1].slice(5))}`, body: `還有 ${daysUntil(next[1])} 天。` });
     return out.slice(0, 6);
   }
+  /** What a report covers (Jay 12-31: "maybe they only want school in certain area or … law"): the filters in use, with the
+   *  report's own 學群, 地區 and 公私立 (o.groups, o.regions, o.own) on top. {scope, us, name, picked, P} */
+  function repScope(o) {
+    const f = st.f, gs = o.groups || [], own = { ...f, regions: o.regions || f.regions, own: o.own || f.own };
+    st.f = own;
+    try {
+      const hit = d => !gs.length || d.g.some(g => gs.includes(g));
+      return { scope: scopeDepts().filter(hit), us: U ? uScope().filter(hit) : [], gs, P: o.plan === false ? [] : planDepts(),
+        name: [gs.join('、'), scopeLabel()].filter(Boolean).join(' · ') || '全部一般校系', picked: !!(gs.length || own.regions.length || own.own !== 'all') };
+    } finally { st.f = f; }
+  }
+  /** One 學群 asked for: which schools it is best at (else null: the 學群 themselves are ranked). */
+  function repSchools(r) {
+    if (r.gs.length !== 1) return null;
+    const by = {};
+    r.scope.forEach(d => { const x = (by[d.sid] = by[d.sid] || { d, n: 0, good: 0 }); x.n++; if (isGood(tierOf(d))) x.good++; });
+    return Object.values(by).filter(x => x.good).sort((a, b) => b.good - a.good || b.good / b.n - a.good / a.n).slice(0, 8);
+  }
+  const repGroups = r => (r.gs.length ? groupFit(r.scope).filter(x => r.gs.includes(x.g)) : topGroups(r.scope));
   /** The whole report as Markdown (copied, downloaded, shared, and what 升學顧問 reads). o: {more: other options to consider}. */
   function reportText(o) {
     ensureEval(); ensureUac();
     const c = cur(), has = hasScores(c.S), out = [];
-    const P = planDepts(), favs = st.fav.map(x => BY_CODE[x]).filter(d => d && !st.plan.includes(d.c));
+    const r = repScope(o), P = r.P, favs = o.plan === false ? [] : st.fav.map(x => BY_CODE[x]).filter(d => d && !st.plan.includes(d.c));
     const push = (...x) => out.push(...x);
     push(`# 116 大學選系報告（${todayISO()}）`, '', `> 大學選系（${REPORT_URL}）產生。資料：116 校系分則（甄選會）、115 一階篩選和分發錄取結果、大考中心五標與級分人數累計表。落點是估計，不是錄取機率。`, '');
     // 重點: the whole picture in a few lines, then what to do next
     push('## 重點', '');
+    if (r.picked) push(`- 這份報告只看：${r.name}`);
     if (has && P.length) push(`- 6 個志願的落點：${TIERS.filter(t => P.some(d => tierOf(d) === t)).map(t => `${TL[t]} ${P.filter(d => tierOf(d) === t).length}`).join('、')}（共 ${P.length} 個）`);
     if (has) {
-      const scope = scopeDepts(), good = scope.filter(d => isGood(tierOf(d))).length;
-      push(`- 目前範圍（${scopeName()}）${fmtN(scope.length)} 個申請校系裡，穩過＋應該過 ${fmtN(good)} 個`);
-      if (U && hasAst()) push(`- 申請或分發：${pathVerdict(pathCompare(scope, U ? uScope() : []))[0]}`);
+      const scope = r.scope, good = scope.filter(d => isGood(tierOf(d))).length;
+      push(`- 目前範圍（${r.name}）${fmtN(scope.length)} 個申請校系裡，穩過＋應該過 ${fmtN(good)} 個`);
+      if (U && hasAst()) push(`- 申請或分發：${pathVerdict(pathCompare(scope, r.us))[0]}`);
     }
-    push('', '### 接下來', '', ...nextSteps(P).map((x, i) => `${i + 1}. ${x.title}${x.body ? '：' + plain(x.body) : ''}`), '');
+    push('', '### 接下來', '', ...nextSteps(P, o.plan !== false).map((x, i) => `${i + 1}. ${x.title}${x.body ? '：' + plain(x.body) : ''}`), '');
     // 成績
     push('## 成績', '');
     if (!has) push('還沒輸入成績。', '');
@@ -2189,16 +2209,17 @@ loadAppData().then(D => {
     }
     if (has) {
       // 整體落點
-      const scope = scopeDepts(), us = U ? uScope() : [];
+      const scope = r.scope, us = r.us;
       const cnt = (xs, f) => { const n = {}; xs.forEach(x => { const t = f(x); n[t] = (n[t] || 0) + 1; }); return TIERS.filter(t => n[t]).map(t => `${TL[t]} ${n[t]}`).join('、'); };
-      push('## 整體落點', '', `- 範圍：${scopeName()}（${fmtN(scope.length)} 個申請校系${U ? `、${fmtN(us.length)} 個分發系組` : ''}）`, `- 申請入學一階：${cnt(scope, tierOf)}`);
+      push('## 整體落點', '', `- 範圍：${r.name}（${fmtN(scope.length)} 個申請校系${U ? `、${fmtN(us.length)} 個分發系組` : ''}）`, `- 申請入學一階：${cnt(scope, tierOf)}`);
       if (U && hasAst()) {
         const p = pathCompare(scope, us), [v] = pathVerdict(p);
         push(`- 分發入學（學測＋分科）：${cnt(us, uTier)}`, `- 工具的判斷：${v}`, `- 只有申請有機會 ${p.aOnly.length} 個系、只有分發有機會 ${p.uOnly.length} 個`);
       }
       push('', '落點標籤：（有把握＝穩過＋應該過，差一點＝邊緣，很難＝機會低＋過不了）' + TIERS.map(t => `「${TL[t]}」＝${TIER_HELP[t]}`).join('；') + '。', '');
       // 學群
-      const gs = topGroups();
+      const gs = repGroups(r), ss = repSchools(r);
+      if (ss && ss.length) push(`### ${r.gs[0]}最有機會的學校（穩過＋應該過的系數 / 這所學校的系數）`, '', ...ss.map(x => `- ${sch(x.d)}：${x.good}/${x.n}`), '');
       if (gs.length) push('### 最有機會的學群（穩過＋應該過的系數 / 這個學群的系數）', '', ...gs.map(x => `- ${x.g}：${x.good}/${x.n}，一階常看 ${x.subjects.map(subj).join('、') || '—'}${x.hol.length ? `，符合興趣 ${x.hol.join('')}` : ''}${x.best.length ? `；最搶手：${x.best.map(d => schShort(d) + d.n).join('、')}` : ''}`), '');
     }
     // 志願
@@ -2230,8 +2251,8 @@ loadAppData().then(D => {
       lines.push(`- 分則：${d.url}`);
       return lines.join('\n');
     };
-    push('## 我的志願', '');
-    if (P.length) {
+    if (o.plan !== false) push('## 我的志願', '');
+    if (o.plan === false) { /* left out */ } else if (P.length) {
       P.forEach((d, i) => push(detail(d, i), ''));
       const ck = planChecks(P);
       if (ck.length) push('### 工具的志願檢查', '', ...ck.map(x => `- ${{ ok: '✓', warn: '⚠', bad: '✗', info: 'ℹ' }[x.state] || '-'} ${x.title}${x.body ? '：' + plain(x.body) : ''}`), '');
@@ -2241,7 +2262,7 @@ loadAppData().then(D => {
     push('## 學習歷程', '', st.have.length ? `- 已經有：${st.have.map(x => `${x} ${REVIEW[x]}`).join('、')}` : '- 還沒勾選已有的學習歷程。', '- 代碼：' + Object.entries(REVIEW).map(([k, v]) => `${k} ${v}`).join('、'), '- 課程學習成果最多 3 件、多元表現最多 10 件，系列出的是會看的種類，不用每種都有；學習歷程自述（O–Q）自己寫。', '');
     if (has) {
       // 怎麼進步
-      const scope = scopeDepts(), { rows, blockers } = boostData(scope);
+      const scope = r.scope, { rows, blockers } = boostData(scope);
       const best = bestSteps(rows).slice(0, 4);
       push('## 怎麼進步（申請一階，目前範圍）', '');
       if (best.length) push(...best.map(({ r, b }) => `- ${subj(r.k)} ${r.cur || '沒考'} → ${b.to} 級分：${b.up} 個系落點變好${b.unlock ? `（${b.unlock} 個從過不了變成可以報）` : ''}`));
@@ -2252,7 +2273,7 @@ loadAppData().then(D => {
         const skip = new Set([...st.plan, ...st.fav]);
         const pool = scope.filter(d => !skip.has(d.c)).sort(hardFirst);
         const one = d => { const e = EV.get(d.c); const t = xTop(d); return `- ${TL[e.tier]}｜${schShort(d)} ${d.n}（${d.c}）${t != null ? `｜門檻${fmtTop(t)}` : ''}｜二階 ${partsLine(d)}`; };
-        const good = pool.filter(d => isGood(tierOf(d))).slice(0, 15), reach = pool.filter(d => tierOf(d) === '衝').slice(0, 10);
+        const good = pool.filter(d => isGood(tierOf(d))).slice(0, r.picked ? 40 : 15), reach = pool.filter(d => tierOf(d) === '衝').slice(0, r.picked ? 20 : 10);
         push('## 其他可以考慮的校系（目前範圍，難進的在前）', '');
         if (good.length) push('### 穩過、應該過', '', ...good.map(one), '');
         if (reach.length) push('### 邊緣（可以衝）', '', ...reach.map(one), '');
@@ -2307,10 +2328,10 @@ loadAppData().then(D => {
   /** The 完整報告 as plain data for the picture and the PDF (src/card.js): what reportText says, laid out to be looked at. */
   function reportSpec(o) {
     ensureEval(); ensureUac();
-    const c = cur(), has = hasScores(c.S), P = planDepts();
-    const scope = has ? scopeDepts() : [], us = has && U ? uScope() : [];
+    const c = cur(), has = hasScores(c.S), r = repScope(o), P = r.P;
+    const scope = has ? r.scope : [], us = has ? r.us : [];
     const facts = [];
-    if (has) facts.push({ n: fmtN(scope.filter(d => isGood(tierOf(d))).length), label: `個系有把握（${scopeName()}）` });
+    if (has) facts.push({ n: fmtN(scope.filter(d => isGood(tierOf(d))).length), label: `個系有把握（${r.name}，共 ${fmtN(scope.length)} 個）` });
     if (has && P.length) facts.push({ n: `${P.filter(d => isGood(tierOf(d))).length}/${P.length}`, label: '個志願有把握' });
     const exam = TIMELINE.find(x => x[2].startsWith('學測（'));
     if (exam && daysUntil(exam[1]) >= 0) facts.push({ n: fmtN(daysUntil(exam[1])), label: '天後學測' });
@@ -2329,23 +2350,26 @@ loadAppData().then(D => {
     if (has) {
       const { rows } = boostData(scope), best = bestSteps(rows).slice(0, 4), max = Math.max(1, ...best.map(x => x.b.up));
       boost = best.map(({ r, b }) => ({ label: `${subj(r.k)} ${r.cur || '沒考'} → ${b.to}`, share: b.up / max, figure: `${fmtN(b.up)} 個系` }));
-      groups = topGroups().map(x => ({ label: x.g, share: x.share, figure: `${x.good}/${x.n}` }));
+      const ss = repSchools(r);
+      groups = ss ? ss.map(x => ({ label: schShort(x.d).length < 3 ? sch(x.d).replace(/^國立|大學$/g, '') : schShort(x.d), share: x.good / x.n, figure: `${x.good}/${x.n}` })) : repGroups(r).map(x => ({ label: x.g, share: x.share, figure: `${x.good}/${x.n}` }));
       if (o.more) {
         const skip = new Set([...st.plan, ...st.fav]);
         const pool = scope.filter(d => !skip.has(d.c)).sort(hardFirst);
-        const li = d => { const t = xTop(d); return { tier: tierOf(d), name: `${schShort(d)} ${d.n}`, top: t != null ? fmtTop(t) : '' }; };
-        more = { good: pool.filter(d => isGood(tierOf(d))).slice(0, 10).map(li), reach: pool.filter(d => tierOf(d) === '衝').slice(0, 6).map(li), sub: `${scopeName()}裡難進的在前；右邊是 115 門檻在考生前幾 %` };
+        const li = d => { const t = xTop(d); return { tier: tierOf(d), name: `${schShort(d)} ${d.n}`, top: t != null ? fmtTop(t) : '', sub: [d.city, `名額 ${d.q}`, L.hasInterview(d) ? '要面試' : '不用面試', ...(d.idays.length ? [`甄試 ${d.idays.slice(0, 2).map(L.fmtDay).join('、')}`] : [])].filter(Boolean).join('・') }; };
+        more = { good: pool.filter(d => isGood(tierOf(d))).slice(0, r.picked ? 24 : 10).map(li), reach: pool.filter(d => tierOf(d) === '衝').slice(0, r.picked ? 12 : 6).map(li), sub: `${r.name}裡難進的在前；右邊是 115 門檻在考生前幾 %` };
       }
     }
     return {
       title: '116 大學選系報告',
       sub: `${todayISO()} · ${has ? (c.mock ? `模考「${c.name}」` : '學測級分') : '還沒輸入成績'}`,
+      scope: r.picked ? `只看 ${r.name}` : '', groupsTitle: r.gs.length === 1 ? `${r.gs[0]}最有機會的學校` : r.gs.length ? '選的學群' : '最有機會的學群', groupsSub: r.gs.length === 1 ? '有把握的系 / 這所學校的系' : '有把握的系 / 這個學群的系',
+      split: has && scope.length ? L.BUCKETS.map(b => ({ tier: { good: '穩', near: '衝', hard: '不符', none: '無資料' }[b], label: BL[b], n: scope.filter(d => L.bucketOf(tierOf(d)) === b).length })).filter(x => x.n) : [],
       facts,
       verdict: has && U && hasAst() ? pathVerdict(pathCompare(scope, us))[0] : '',
       plan, scores, boost, groups, more,
       // 審查資料 codes (N, O…) mean nothing outside the app
-      next: nextSteps(P).map(x => ({ ...x, title: plain(x.title), body: plain(x.body).replace(/(^|；)[A-Q] (?=\S)/g, '$1') })),
-      checks: planChecks(P).map(x => ({ ...x, title: plain(x.title), body: plain(x.body) })),
+      next: nextSteps(P, o.plan !== false).map(x => ({ ...x, title: plain(x.title), body: plain(x.body).replace(/(^|；)[A-Q] (?=\S)/g, '$1') })),
+      checks: (P.length || o.plan !== false ? planChecks(P) : []).map(x => ({ ...x, title: plain(x.title), body: plain(x.body) })),
       note: '落點是估計，不是錄取機率：一階照 116 的科目、倍率和順序，跟 115 同樣科目的最低級分比。門檻前 x%：115 最難那一關在考生排前幾 %，越小越難進（不是教得好不好）。',
       qr: ($('#qrTpl') || {}).innerHTML || '',
     };
@@ -2354,31 +2378,46 @@ loadAppData().then(D => {
   // app cause if you wanna view you can already click through the tabs"): the sheet shows the picture that is saved.
   function openReport() {
     const dlg = $('#report');
-    ui.rep = ui.rep || { more: true };
+    ui.rep = ui.rep || { more: true, plan: true, groups: [], regions: st.f.regions.slice(), own: st.f.own };
+    const o = ui.rep;
+    $('#rpBody').innerHTML = `<section class="fcard" id="rpScope"></section>
+      <div class="rp-prev" id="rpPrev"><p class="hint">畫報告中…</p></div><div id="rpRaw"></div>
+      <p class="hint">報告只在你存下來、分享或複製時才離開這台裝置，裡面沒有姓名或學校。</p>`;
+    const opt = (attr, k, l, on) => `<button type="button" class="opt" aria-pressed="${on}" data-${attr}="${esc(k)}"><b>${esc(l)}</b></button>`;
+    const sw = (k, l) => `<label class="fcheck"><span>${l}</span><input type="checkbox" role="switch" data-rep="${k}" ${o[k] ? 'checked' : ''}></label>`;
     const draw = () => {
-      ui.repText = reportText(ui.rep);
-      ui.repFile = null;
-      $('#rpBody').innerHTML = `<div class="rp-act"><button class="btn primary" type="button" data-act="repImage">${icon('download', 'sm')}存成圖片</button><button class="btn" type="button" data-act="repPdf">${icon('doc', 'sm')}存成 PDF</button><button class="btn" type="button" data-act="repShare">${icon('upload', 'sm')}分享</button></div>
-        <label class="fcheck rp-opt"><input type="checkbox" data-rep="more" ${ui.rep.more ? 'checked' : ''}> 附上還可以考慮的校系</label>
-        <div class="rp-prev" id="rpPrev"><p class="hint">畫報告中…</p></div>
-        <details class="fold rp-raw"><summary>${icon('chevR', 'sm')}純文字版（${fmtN(ui.repText.length)} 字）</summary><div class="rp-raw-act"><button class="btn sm" type="button" data-act="repCopy">${icon('copy', 'sm')}複製</button><button class="btn sm" type="button" data-act="repDownload">${icon('download', 'sm')}.md</button></div><textarea class="mv-code rp-text" readonly rows="12" aria-label="報告內容">${esc(ui.repText)}</textarea></details>
-        ${st.plan.length || st.fav.length ? `<details class="fold rp-raw"><summary>${icon('chevR', 'sm')}只要志願表</summary><div class="rp-raw-act"><button class="btn sm" type="button" data-act="copyPlan">${icon('copy', 'sm')}複製文字</button><button class="btn sm" type="button" data-act="csvPlan">${icon('download', 'sm')}CSV</button><button class="btn sm" type="button" data-act="printPlan">${icon('print', 'sm')}列印</button></div></details>` : ''}
-        <p class="hint">報告只在你存下來、分享或複製時才離開這台裝置，裡面沒有姓名或學校。</p>`;
-      const spec = reportSpec(ui.rep), id = (ui.repId = (ui.repId || 0) + 1);
-      ui.repSpec = spec;
-      window.ReportCard.png(spec).then(b => {
-        if (id !== ui.repId) return;
-        ui.repPng = b;
-        if (ui.repUrl) URL.revokeObjectURL(ui.repUrl);
-        ui.repUrl = URL.createObjectURL(b);
-        const box = $('#rpPrev');
-        if (box) box.innerHTML = `<img src="${ui.repUrl}" alt="完整報告的圖片：${esc(spec.sub)}">`;
-      }, () => { const box = $('#rpPrev'); if (box) box.innerHTML = '<p class="hint">這台裝置畫不出圖片，可以用文字版。</p>'; });
+      ensureEval(); ensureUac();
+      const r = repScope(o), id = (ui.repId = (ui.repId || 0) + 1);
+      keepFocus($('#rpScope'), () => {
+        $('#rpScope').innerHTML = `<h3><span class="tile sm" style="${hue(LOOK.工程)}">${icon('sliders')}</span><span>報告要看哪些系<small class="num" role="status">${fmtN(r.scope.length)} 個系</small></span>${r.picked ? '<button class="textbtn" type="button" data-act="repAll">全部都看</button>' : ''}</h3>
+          <p class="fsub" id="rgLab">學群（可以選好幾個）</p><div class="opts four" role="group" aria-labelledby="rgLab">${GROUPS.map(g => opt('rgroup', g, g, o.groups.includes(g))).join('')}</div>
+          <p class="fsub" id="rrLab">學校在哪</p><div class="opts five" role="group" aria-labelledby="rrLab">${REGIONS.map(x => opt('rregion', x, regionLabel(x), o.regions.includes(x))).join('')}</div>
+          <div class="segctl fseg" role="group" aria-label="公私立">${[['all', '都要'], ['pub', '公立'], ['pri', '私立']].map(([k, l]) => `<button type="button" data-rown="${k}" aria-pressed="${o.own === k}">${l}</button>`).join('')}</div>
+          <div class="rp-sw">${sw('plan', '附上我的志願')}${sw('more', '附上可以考慮的系')}</div>`;
+      });
+      // the picture follows a moment after the last choice; until it is drawn nothing old can be saved
+      const busy = on => { $('#rpPrev').setAttribute('aria-busy', on); $$('.sheet-f .btn', dlg).forEach(b => { b.disabled = on; }); };
+      busy(true);
+      ui.repPng = null;
+      clearTimeout(ui.repT);
+      ui.repT = setTimeout(() => {
+        if (!dlg.open) return;
+        ui.repText = reportText(o);
+        const spec = (ui.repSpec = reportSpec(o)), raw = $('#rpRaw details');
+        $('#rpRaw').innerHTML = `<details class="fold rp-raw" ${raw && raw.open ? 'open' : ''}><summary>${icon('chevR', 'sm')}純文字版（${fmtN(ui.repText.length)} 字）</summary><div class="rp-raw-act"><button class="btn sm" type="button" data-act="repCopy">${icon('copy', 'sm')}複製</button><button class="btn sm" type="button" data-act="repDownload">${icon('download', 'sm')}.md</button></div><textarea class="mv-code rp-text" readonly rows="12" aria-label="報告內容">${esc(ui.repText)}</textarea></details>${st.plan.length || st.fav.length ? `<details class="fold rp-raw"><summary>${icon('chevR', 'sm')}只要志願表</summary><div class="rp-raw-act"><button class="btn sm" type="button" data-act="copyPlan">${icon('copy', 'sm')}複製文字</button><button class="btn sm" type="button" data-act="csvPlan">${icon('download', 'sm')}CSV</button><button class="btn sm" type="button" data-act="printPlan">${icon('print', 'sm')}列印</button></div></details>` : ''}`;
+        const done = html => { if (id !== ui.repId || !$('#rpPrev')) return; busy(false); $('#rpPrev').innerHTML = html; };
+        window.ReportCard.png(spec).then(b => {
+          if (id !== ui.repId) return;
+          ui.repPng = b;
+          if (ui.repUrl) URL.revokeObjectURL(ui.repUrl);
+          ui.repUrl = URL.createObjectURL(b);
+          done(`<img src="${ui.repUrl}" alt="完整報告的圖片：${esc([spec.sub, spec.scope].filter(Boolean).join('，'))}">`);
+        }, () => done('<p class="hint">這台裝置畫不出圖片，可以用文字版。</p>'));
+      }, 220);
     };
-    $('#rpBody').innerHTML = '<div class="rp-prev"><p class="hint">畫報告中…</p></div>';
     if (!dlg.open) dlg.showModal();
     ui.repDraw = draw;
-    setTimeout(draw, 30);
+    draw();
   }
   /** The picture or the PDF to the phone: the share sheet where it takes files (儲存影像、儲存到檔案), a download elsewhere. */
   async function saveReport(kind) {
@@ -3248,6 +3287,7 @@ loadAppData().then(D => {
     },
     repImage: () => saveReport('png'),
     repPdf: () => saveReport('pdf'),
+    repAll: () => { Object.assign(ui.rep, { groups: [], regions: [], own: 'all' }); ui.repDraw(); },
     repClose: () => $('#report').close(),
     advOpen: b => openAdv(b && b.dataset.ask),
     advAsk: b => advAsk(b.dataset.ask),
@@ -3294,6 +3334,9 @@ loadAppData().then(D => {
       if (ds.see) { ui.fold[ds.see] = true; setBy('a'); const g = $(`[data-grp="${ds.see}"]`); if (g) g.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
       if (ds.fav) { toggleFav(ds.fav); return; }
       if (ds.plan) { togglePlan(ds.plan); return; }
+      if (ds.rgroup) { toggle(ui.rep.groups, ds.rgroup); ui.repDraw(); return; }
+      if (ds.rregion) { toggle(ui.rep.regions, ds.rregion); ui.repDraw(); return; }
+      if (ds.rown) { ui.rep.own = ds.rown; ui.repDraw(); return; }
       if (ds.region) { toggle(f.regions, ds.region); redo(); return; }
       if (ds.own) { f.own = ds.own; redo(); return; }
       if (ds.cat) { toggle(f.cats, ds.cat); redo(); return; }
