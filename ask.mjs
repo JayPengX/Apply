@@ -190,7 +190,7 @@ export function makeAsks(read) {
         const r = F.reader(q);
         if (!r.terms.length) say('給一個校系代碼，或校名和系名。');
         const hits = F.inOrder(D.depts.filter(r.hit), 'hard', you.now.tier, r.near);
-        if (!hits.length) say(`找不到「${short(q, 40)}」。試試校名加系名，例如 高大法律。`);
+        if (!hits.length) say(`找不到「${short(q, 40)}」。試試校名加系名，例如 中央資工。`);
         const top = hits.filter(d => r.near(d) === r.near(hits[0]));
         if (top.length > 1) return { choose: top.slice(0, 12).map(d => row(all, d, you)), note: `有 ${top.length} 個像「${short(q, 40)}」，用 code 選一個。` };
         ds = [hits[0]];

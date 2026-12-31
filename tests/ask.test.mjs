@@ -37,7 +37,7 @@ test('one 校系 in full, a name that fits several asks which', async () => {
 });
 
 test('a saved list: each named, clashing 甄試 days said', async () => {
-  const r = await asks.list({ codes: ['001012', '101062', '000000'], you });
+  const r = await asks.list({ codes: ['001012', '004442', '000000'], you });
   assert.deepEqual(r.depts.map(d => !!d.unknown), [false, false, true]);
   assert.ok(Array.isArray(r.clashes));
 });
