@@ -407,6 +407,8 @@ loadAppData().then(D => {
       if (Object.values(out.ast).some(v => v !== 'e')) out.astSrc = 'own';
       else { out.astPick = Object.fromEntries(L.AST.map(k => [k, out.ast[k] ? 1 : 0])); out.ast = null; }
     }
+    // (a list with all eight came from before math was 考 by default: its 不考 for math was the app's, not a choice)
+    if (out.astPick && L.AST.every(k => k in out.astPick)) for (const k of ['數甲', '數乙']) if (!out.astPick[k]) delete out.astPick[k];
 
     return out;
   }
@@ -2766,12 +2768,10 @@ loadAppData().then(D => {
   const uAbbr = k => ({ 數甲: '數甲', 數乙: '數乙', 物: '物', 化: '化', 生: '生', 歷: '歷', 地: '地', 公: '公', 音: '音樂', 美: '美術', 體: '體育' }[k] || ABBR[k] || k);
   /** The 分科 each 學測 subject leads to. */
   const AST_FROM = [['社', ['歷', '地', '公']], ['自', ['物', '化', '生']], ['數A', ['數甲']], ['數B', ['數乙']]];
-  const inTopHalf = (S, k) => { const v = L.val(S, k), t = v == null ? null : L.topPercent(D.pct, [k], v); return t != null && t <= 50; };
-  /** Until you choose: the 分科 that go with your 學測, estimated. Math only from the upper half of 考生: few who are behind in
-   *  it sit 數甲 or 數乙. */
+  /** Until you choose: every 分科 that goes with your 學測, math too, estimated (Jay 12-31: "it should be default yes"). */
   function astDefault(S) {
     const o = {};
-    AST_FROM.forEach(([k, to]) => { if (L.val(S, k) != null && (k[0] !== '數' || inTopHalf(S, k))) to.forEach(x => { o[x] = 'e'; }); });
+    AST_FROM.forEach(([k, to]) => { if (L.val(S, k) != null) to.forEach(x => { o[x] = 'e'; }); });
     return o;
   }
   const astOwn = () => st.astSrc === 'own';

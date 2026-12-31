@@ -485,7 +485,8 @@ scenario('候選, 志願, 準備清單, 報告', async ok => {
   await page.click(`#planList [data-down="${codes[0]}"]`);
   ok((await page.locator('#planList [data-code]').nth(1).getAttribute('data-code')) === codes[0], '調整: move down');
   const third = await page.locator('#planList [data-code]').nth(2).getAttribute('data-code');
-  await page.locator('#planList').evaluate(e => e.scrollIntoView({ block: 'center' }));
+  // (the rows glide to their new places first: measured on the way, the drag would miss)
+  await page.locator('#planList').evaluate(e => { e.scrollIntoView({ block: 'center' }); return Promise.allSettled(e.getAnimations({ subtree: true }).map(x => x.finished)); });
   const h = await page.locator(`#planList [data-drag="${third}"]`).boundingBox(), top = await page.locator('#planList [data-code]').first().boundingBox();
   await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
   await page.mouse.down();
@@ -653,7 +654,7 @@ scenario('模考 and 分科', async ok => {
   const typed = await pathSays();
   const estimated = await page.evaluate(() => { const st = window.__app.st(); window.__ast = [st.astSrc, st.src]; st.astSrc = 'link'; st.src = 'test'; window.__app.render(); }).then(pathSays);
   // Jay 12-31: "no way to view how the 分科 is converted": each number with where it comes from,
-  // 分科 math not taken for granted from the lower half, and a tap takes a subject in or out
+  // math too, whatever its 級分, and a tap takes a subject in or out
   const cardOf = s => page.evaluate(s => { const st = window.__app.st(); st.astPick = null; Object.assign(st.scores, s); window.__app.render(); return Object.fromEntries([...document.querySelectorAll('#astCard [data-astpick]')].map(b => [b.dataset.astpick, b.getAttribute('aria-pressed') === 'true' ? b.querySelector('.n').innerText : ''])); }, s);
   const was = await page.evaluate(() => ({ ...window.__app.st().scores }));
   // Jay 12-31: 分科 is "a score as well, … linked to 學測", not part of 哪條路: that page only opens it
@@ -667,7 +668,7 @@ scenario('模考 and 分科', async ok => {
   await page.click('#ctxSheet [data-act="astEdit"]');
   await page.waitForSelector('#astCard');
   const weak = await cardOf({ 國: '11', 英: '13', 數A: '', 數B: '3', 社: '12', 自: '' }), strong = await cardOf({ 數B: '12' });
-  ok(/^約 \d+$/.test(weak.歷) && weak.數乙 === '' && /^約 \d+$/.test(strong.數乙) && !('物' in weak), `分科 from 學測, math only from the upper half (${JSON.stringify([weak, strong])})`);
+  ok(/^約 \d+$/.test(weak.歷) && /^約 \d+$/.test(weak.數乙) && /^約 \d+$/.test(strong.數乙) && !('物' in weak), `分科 from 學測, math 考 by default too (${JSON.stringify([weak, strong])})`);
   const lanes = () => page.locator('#astRest .btn.primary').innerText();
   const n0 = await lanes();
   await page.click('#astCard [data-astpick="數乙"]');

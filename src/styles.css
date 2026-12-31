@@ -17,7 +17,7 @@
   --scrim: rgba(12, 16, 26, .5); --shadow-2: 0 18px 48px rgba(19, 35, 59, .18), 0 2px 8px rgba(19, 35, 59, .08);
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --bar-h: 56px; --glass: rgba(255, 255, 255, .9); --glass-rim: inset 0 0 0 1px rgba(12, 20, 40, .07), 0 8px 26px rgba(12, 20, 40, .16); --nav-gap: max(env(safe-area-inset-bottom, 0px) - 14px, 12px); --nav-h: calc(62px + var(--nav-gap)); --side: 16px; color-scheme: light;
+  --bar-h: 56px; --glass: rgba(255, 255, 255, .9); --glass-rim: inset 0 0 0 1px rgba(12, 20, 40, .07), 0 8px 26px rgba(12, 20, 40, .16); --nav-gap: max(env(safe-area-inset-bottom, 0px) - 14px, 8px); --nav-h: calc(44px + var(--nav-gap)); --side: 16px; color-scheme: light;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #0c0d10; --surface: #16181c; --surface-2: #1f2126; --surface-3: #2a2d34; --line: #262930; --edge: 0 0 0 1px #202329; --line-2: #434955;
   --text: #f2f4f8; --text-2: #bcc3cf; --text-3: #969eac;
@@ -1278,14 +1278,14 @@ body.xfocus #main { padding-bottom: 0; }
   .appbar-in { gap: 6px; }
   .wrap { padding-bottom: calc(var(--nav-h) + 32px); }
   /* the family's tab bar (kit/orbit.css .q-tabbar): a capsule over the page's foot, the chosen tab in a softer one inside it */
-  .bottomnav { position: fixed; z-index: 40; left: 50%; bottom: var(--nav-gap); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(100vw - 32px, 288px); padding: 4px; border-radius: 999px; background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); box-shadow: var(--glass-rim); transform: translateX(-50%); }
-  .bnav { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 54px; border: 0; border-radius: 999px; background: none; color: var(--text-2); font-size: 11px; font-weight: 600; line-height: 13px; }
-  .bnav .i { width: 24px; height: 24px; transition: transform .28s cubic-bezier(.35, .8, 0, 1.15); }
+  .bottomnav { position: fixed; z-index: 40; left: 50%; bottom: var(--nav-gap); display: flex; max-width: calc(100vw - 32px); border-radius: 999px; background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); box-shadow: var(--glass-rim); transform: translateX(-50%); }
+  .bnav { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--text-2); font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .bnav .i { width: 18px; height: 18px; transition: transform .28s cubic-bezier(.35, .8, 0, 1.15); }
   .bnav:active .i { transform: scale(1.12); }
   .bnav[aria-current="page"] { color: var(--brand-text); }
   .bnav[aria-current="page"] .i { stroke-width: 2.3; }
-  .bnav[aria-current="page"]::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: 999px; background: var(--brand-soft); }
-  .bnav .count { position: absolute; top: 4px; left: calc(50% + 8px); padding: 0 5px; background: var(--ink); color: var(--on-ink); font-size: 11px; }
+  .bnav[aria-current="page"]::before { content: ""; position: absolute; z-index: -1; inset: 3px; border-radius: 999px; background: var(--brand-soft); }
+  .bnav .count { margin-left: -1px; padding: 0 5px; background: var(--ink); color: var(--on-ink); font-size: 11px; }
   .toast { bottom: calc(var(--nav-h) + 16px); }
 }
 @media (max-width: 719px) {
@@ -1444,3 +1444,15 @@ body.xfocus #main { padding-bottom: 0; }
   .most .sp-n span { display: none; }
 }
 @media (max-width: 360px) { .spill.most .tile { width: 25px; } .spill.most .tile b { font-size: 15px; } .spill.most .tile i { font-size: 10px; } }
+/* On the Home Screen the tab bar is the only bar there is, so it has the family's full size. In a browser it sits right above the
+   browser's own bar, so there it is one slim line (Jay 12-31: "too big and fat"). */
+@media (display-mode: standalone) {
+  :root { --nav-gap: max(env(safe-area-inset-bottom, 0px) - 14px, 12px); --nav-h: calc(62px + var(--nav-gap)); }
+}
+@media (display-mode: standalone) and (max-width: 959px) {
+  .bottomnav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(100vw - 32px, 288px); padding: 4px; }
+  .bnav { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 54px; padding: 0; font-size: 11px; line-height: 13px; }
+  .bnav .i { width: 24px; height: 24px; }
+  .bnav[aria-current="page"]::before { inset: 0; }
+  .bnav .count { position: absolute; top: 4px; left: calc(50% + 8px); margin: 0; }
+}
