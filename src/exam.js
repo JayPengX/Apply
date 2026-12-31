@@ -126,10 +126,12 @@ window.ExamUI = function (ctx) {
       await Promise.all(ids.map(id => load(id).catch(() => null)));
       for (const id of ids) if (cache[id]) for (const q of cache[id].qs) if (q.type !== 'open' && q.ans && (!cat || q.topic === cat)) pool.push([id, q.n]);
     }
+    if (!pool.length && (onlyWrong ? ex().wrong.length : !INDEX.some(p => p.subj === subj && cache[p.id]))) throw new Error('load');
     if (!pool.length) { toast(onlyWrong ? '錯題本是空的' : '沒有可以出的題目'); return; }
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     begin({ mode: 'practice', title: onlyWrong ? '錯題本' : `${subj}${cat ? '・' + cat : ''}・隨機 ${Math.min(n, pool.length)} 題`, qs: onlyWrong ? pool : pool.slice(0, n), dur: null });
   }
+  const papersOf = s => Promise.all([...new Set(s.qs.map(x => x[0]))].map(id => load(id).catch(() => null)));
   const qOf = ([id, n]) => { const d = cache[id]; return d ? [d, d.qs.find(q => q.n === n)] : [null, null]; };
 
   /** A finished run's score (a 非選擇題 counts once it has one), as 交卷 counts it. */
@@ -211,6 +213,7 @@ window.ExamUI = function (ctx) {
   const short = sj => (sj === '公民與社會' ? '公民' : sj);
   function drawHome(root) {
     const e = ex(), s = sess();
+    if (s && !s.done) papersOf(s);
     const subs = [...new Set(INDEX.map(p => p.subj))].sort((a, b) => SUBJ_ORDER.indexOf(a) - SUBJ_ORDER.indexOf(b));
     if (!subs.includes(ui.qs)) ui.qs = '';
     // whole papers of the subject picked, newest first
@@ -356,7 +359,17 @@ window.ExamUI = function (ctx) {
   function drawRun(root, s, review) {
     const k = s.qs[s.i];
     const [d, q] = qOf(k);
-    if (!d) { root.innerHTML = '<p class="hint">載入中…</p>'; Promise.all([...new Set(s.qs.map(x => x[0]))].map(id => load(id).catch(() => null))).then(draw); return; }
+    if (!d) {
+      // (a run from before the app was closed: its papers are read again, usually before you get here, see drawHome)
+      const t = setTimeout(() => { root.innerHTML = '<p class="hint">載入中…</p>'; }, 300);
+      papersOf(s).then(() => {
+        clearTimeout(t);
+        if (qOf(k)[0]) { draw(); return; }
+        ui.view = 'home'; draw();
+        toast('題目載入失敗，請確認網路連線');
+      });
+      return;
+    }
     const key = k.join('#'), a = s.a[key], show = review || s.shown.includes(key);
     const left = s.dur ? s.dur - elapsed(s) : null;
     const flagged = s.f.includes(key);

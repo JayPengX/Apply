@@ -9,7 +9,8 @@ async function loadAppData() {
     gz = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) gz[i] = bin.charCodeAt(i);
   } else {
-    const res = await fetch(el.dataset.src);
+    const get = () => fetch(el.dataset.src);
+    const res = await get().catch(() => new Promise(r => setTimeout(r, 900)).then(get));
     if (!res.ok) throw new Error('data ' + res.status);
     gz = new Uint8Array(await res.arrayBuffer());
   }
@@ -2512,23 +2513,24 @@ loadAppData().then(D => {
     if (d.isU) return [...e.thFail.map(alts => alts.map(a => (a.k === '聽' ? '英聽 ' : subj(a.k) + ' ') + a.t).join(' 或 ')), ...e.missing.map(k => '沒考' + uName(k))];
     return e.th.ok ? ['沒考要篩選的科目'] : thFailParts(e.th).map(x => x.what);
   }
-  let boostCache = { sig: null, data: null };
+  const BOOST = new Map();
   /** What the 落點 of these 系 would be with other scores (on the scale you see), on the path in use. */
   function tiersAt(R) {
     const c = cur(), x = atRaw(c, R), o = { ...optsFor(c), thS: x.thS };
     const M = isUac() ? L.scores60(x.S, astPlan(), UT) : null;
     return d => (d.isU ? L.evaluateUac(d, M, x.thS, c.std) : L.evaluate(d, x.S, o)).tier;
   }
-  function boostData(scope) {
-    const c = cur();
-    const sig = c.sig + '#' + (isUac() ? JSON.stringify(astPlan()) : '') + scope.map(d => d.c).join('');
-    if (boostCache.sig === sig) return boostCache.data;
-    const rows = SCORE_KEYS.map(k => {
-      const now = L.val(c.thS, k) || 0;
-      const cells = [1, 2, 3, 4, 5].map(inc => {
-        const to = now + inc;
-        if (to > 15) return null;
-        const at = tiersAt({ ...c.thS, [k]: String(to) });
+  /** What 1–5 more 級分 in each subject does to these 系, one step at a time ({todo, rows, blockers}): it judges every 系 again
+   *  25 times over, so it is worked out in small pieces while nothing else happens (boostSoon), and what is left when asked. */
+  function boostJob(scope) {
+    const c = cur(), sig = c.sig + '#' + (isUac() ? JSON.stringify(astPlan()) : '') + scope.map(d => d.c).join('');
+    let job = BOOST.get(sig);
+    if (job) return job;
+    const rows = SCORE_KEYS.map(k => ({ k, cur: L.val(c.thS, k) || 0, cells: [null, null, null, null, null] })), todo = [];
+    rows.forEach(r => r.cells.forEach((_, i) => {
+      const to = r.cur + i + 1;
+      if (to <= 15) todo.push(() => {
+        const at = tiersAt({ ...c.thS, [r.k]: String(to) });
         let up = 0, unlock = 0, good = 0;
         for (const d of scope) {
           const t0 = xTier(d), t1 = at(d);
@@ -2536,15 +2538,31 @@ loadAppData().then(D => {
           if (t0 === '不符' && t1 !== '不符') unlock++;
           if (t1 === '穩' || t1 === '適中') good++;
         }
-        return { to, up, unlock, good };
+        r.cells[i] = { to, up, unlock, good };
       });
-      return { k, cur: now, cells };
-    });
+    }));
     const block = {};
     for (const d of scope) for (const w of blockersOf(d)) block[w] = (block[w] || 0) + 1;
-    const data = { rows, blockers: Object.entries(block).sort((a, b) => b[1] - a[1]).slice(0, 8) };
-    boostCache = { sig, data };
-    return data;
+    job = { todo, rows, blockers: Object.entries(block).sort((a, b) => b[1] - a[1]).slice(0, 8) };
+    if (BOOST.size > 3) BOOST.clear();
+    BOOST.set(sig, job);
+    return job;
+  }
+  function boostData(scope) {
+    const job = boostJob(scope);
+    while (job.todo.length) job.todo.pop()();
+    return job;
+  }
+  /** Ready before 練習 or 怎麼進步 is opened, so neither starts with a wait (Jay 12-31: "always pop a 計算中 …"). */
+  function boostSoon() {
+    clearTimeout(boostSoon.t);
+    if (!hasScores()) return;
+    const step = () => {
+      const job = boostJob(exploreBase()), t = performance.now();
+      while (job.todo.length && performance.now() - t < 6) job.todo.pop()();
+      if (job.todo.length) boostSoon.t = setTimeout(step, 24);
+    };
+    boostSoon.t = setTimeout(step, 350);
   }
   /** The 申請 校系 under the filters (the report, 模考進退步 and 哪條路 count these). */
   const scopeDepts = () => baseFiltered();
@@ -2650,90 +2668,85 @@ loadAppData().then(D => {
       return;
     }
     const scope = boostScope();
-    el.innerHTML = head + scopeBarHTML(scope.length) + '<div class="sec"><p class="hint">計算中…</p></div>';
-    clearTimeout(renderBoost.t);
-    renderBoost.t = setTimeout(() => {
-      if (ui.tab !== 'boost') return;
-      if (!scope.length) {
-        el.innerHTML = head + scopeBarHTML(0) + `<div class="empty"><b>${ui.list === 'plan' ? '還沒有志願' : ui.list === 'fav' ? '還沒有候選' : '篩選後沒有校系'}</b><button class="btn" type="button" data-list="all">看全部</button></div>`;
-        return;
-      }
-      const { rows: allRows, blockers: allBlockers } = boostData(scope);
-      const series = mockSeries();
-      // subjects you have not taken (no score, no 模考) only matter if you are thinking of adding one
-      const taken = k => L.val(c.S, k) != null || (!skipped().includes(k) && !!series.out[k]);
-      const untaken = SCORE_KEYS.filter(k => !taken(k));
-      const rows = st.f.untaken ? allRows : allRows.filter(r => taken(r.k));
-      const NAME_RE = { 國: /國文/, 英: /英文/, 數A: /數學A|數A/, 數B: /數學B|數B/, 社: /社會/, 自: /自然/ };
-      const blockers = st.f.untaken ? allBlockers : allBlockers.filter(([lab]) => { const ks = SCORE_KEYS.filter(k => NAME_RE[k].test(lab)); return !ks.length || ks.some(taken); });
-      const allToggle = untaken.length ? `<label class="fcheck boost-all"><input type="checkbox" id="boostAll" ${st.f.untaken ? 'checked' : ''}> 也算沒考的科目（${untaken.map(k => ABBR[k]).join('、')}）和用到它們的系，想加考的話</label>` : '';
-      // the step worth aiming for: the fewest 級分 that already get 90% of what this subject can give
-      const ranked = bestSteps(rows);
-      const scale = c.mock ? `（${c.name}的級分）` : '';
-      let hero;
-      if (ranked.length) {
-        const { r, b, top } = ranked[0];
-        const lv = c.mock ? levelIn(c.std, r.k, b.to) : levelOf(r.k, b.to);
-        const tw = trendWord(series.out[r.k]);
-        // (Jay 12-08: one paragraph was hard to read. The step, what it does as two numbers, the rest as short lines,
-        // and the other subjects as a ranked list against the best one.)
-        const notes = [lv && lv !== '未達底標' ? `${b.to} 級分是${c.mock ? '這次模考的' : '學測'}${lv}` : '', tw, top && top.to > b.to && top.up > b.up ? `再考到 ${top.to} 級分，只多 ${top.up - b.up} 個` : ''].filter(Boolean);
-        hero = `<section class="hero boost-hero" style="${hue(SUBJ_LOOK[r.k])}"><h2><span>${subj(r.k)}</span> <span class="bh-step num">${r.cur || '沒考'} → ${b.to}</span> <small>級分</small></h2>
-          ${scale ? `<p class="bh-scale">${esc(scale.replace(/[（）]/g, ''))}</p>` : ''}
-          <div class="bh-stats"><div><b class="num">${fmtN(b.up)}</b><span>個校系落點變好</span></div>${b.unlock ? `<div><b class="num">${fmtN(b.unlock)}</b><span>個從進不去變可報</span></div>` : ''}</div>
-          ${notes.length ? `<ul class="bh-notes">${notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-          ${ranked.length > 1 ? `<div class="bh-alts"><p>其他科目</p><ol>${ranked.slice(1, 4).map(x => `<li><span class="ba-s">${subj(x.r.k)}</span><span class="ba-step num">${x.r.cur || '沒考'} → ${x.b.to}</span><span class="ba-bar" aria-hidden="true"><i style="width:${Math.max(3, Math.round((x.b.up / b.up) * 100))}%"></i></span><b class="num">${fmtN(x.b.up)} 個</b></li>`).join('')}</ol></div>` : ''}
-          ${EXAM_SUBJ[r.k] ? `<button class="btn hlbtn" type="button" data-act="xquick" data-subj="${EXAM_SUBJ[r.k]}">${icon('pencil', 'sm')}練 ${EXAM_SUBJ[r.k]} 10 題</button>` : ''}</section>`;
-      } else hero = `<section class="hero"><h2>這些系裡，每科多考 1–5 級分都不會改變落點</h2><p>換一個範圍看看。</p></section>`;
-      // one table: each subject now (with its 模考 trend), then what 1–5 more 級分 would do
-      // One card per subject, most useful first: a small bar chart (taller = more 系 get a better 落點; the
-      // number under a bar is the 級分 you would reach) and one sentence saying what it adds up to.
-      const cards = rows.map(r => {
-        const valid = r.cells.filter(Boolean), max = Math.max(0, ...valid.map(x => x.up));
-        return { r, valid, max, best: max ? valid.find(x => x.up === max) : null };
-      }).sort((a, b) => b.max - a.max || (a.best && b.best ? (a.best.to - a.r.cur) - (b.best.to - b.r.cur) : 0));
-      const top = Math.max(1, ...cards.map(x => x.max));
-      ui.gcards = {};
-      const now = tally(scope), good0 = now.good, out0 = scope.filter(d => xTier(d) === '不符').length;
-      const trendTag = x => (!x || x.n < 2 ? '' : x.last > x.first ? '<span class="gi-tr up">模考進步中</span>' : x.last < x.first ? '<span class="gi-tr down">模考退步</span>' : '<span class="gi-tr">模考持平</span>');
-      // Each kind of gain is named with the LEAST 級分 that reaches it: the 34 系 that stop being 過不了 at 12
-      // stay unlocked at 13–15, so the sentence says 「考到 12 就有 34 個」, not the bar with the most 系變好.
-      const say = ({ r, valid, max, best }) => {
-        if (!valid.length) return '已經 15 級分（滿級分）。';
-        if (!best) return '多考 1–5 級分，這些校系的落點都不會變。';
-        const ul = Math.max(0, ...valid.map(x => x.unlock)), atUl = ul ? valid.find(x => x.unlock === ul) : null;
-        const plateau = valid.some(x => x.to > best.to);
-        const parts = [];
-        if (atUl && atUl.to < best.to) parts.push(`考到 <b>${atUl.to}</b> 就有 <b>${ul}</b> 個原本進不去的變可報`);
-        parts.push(`考到 <b>${best.to}</b> 變好的系最多（${max} 個）${atUl && atUl.to === best.to ? `，其中 ${ul} 個原本進不去` : ''}${plateau ? '，再多也不會更多' : ''}`);
-        return parts.join('；') + '。';
-      };
-      const grid = `<ol class="gains">${cards.map(x => {
-        const lv = x.r.cur ? (c.mock ? levelIn(c.std, x.r.k, x.r.cur) : levelOf(x.r.k, x.r.cur)) : '';
-        // the bar you picked (default: the one with the most 系變好); every bar is a button
-        const picked = x.valid.find(cl => cl.to === (ui.gsel || {})[x.r.k]) || x.best;
-        const bars = [0, 1, 2, 3, 4].map(i => {
-          const cl = x.r.cells[i];
-          if (!cl) return '<span class="gb na"><i></i><small>—</small></span>';
-          return `<button type="button" class="gb${picked === cl ? ' sel' : ''}${cl.up ? '' : ' zero'}" data-gsel="${x.r.k}:${cl.to}" aria-pressed="${picked === cl}" aria-label="${subj(x.r.k)}考到 ${cl.to} 級分：${cl.up} 個系變好${cl.unlock ? `，${cl.unlock} 個原本進不去` : ''}"><em>${cl.up}</em><i style="height:${Math.max(cl.up ? 5 : 3, (cl.up / top) * 64).toFixed(1)}px"></i><small>${cl.to}</small></button>`;
-        }).join('');
-        ui.gcards = ui.gcards || {};
-        ui.gcards[x.r.k] = { cur: x.r.cur, cells: x.valid, good0 };
-        return `<li class="gi${x.max ? '' : ' none'}" data-gcard="${x.r.k}" style="${hue(SUBJ_LOOK[x.r.k])}"><div class="gi-h"><span class="tile sm">${glyph(SUBJ_LOOK[x.r.k])}</span><b>${subj(x.r.k)}</b><span class="gi-now">${x.r.cur ? `現在 ${x.r.cur}${lv && lv !== '未達底標' ? `・${lv}` : ''}` : '沒考'}</span>${trendTag(series.out[x.r.k])}</div>
-          ${x.valid.length ? `<div class="gi-bars" role="group" aria-label="${subj(x.r.k)}：按柱子看考到幾級分的變化">${bars}</div>` : ''}
-          ${picked && x.max ? `<div class="gi-stats">${gStatsHTML(x.r.cur, picked, good0)}</div>` : ''}<p class="gi-say">${say(x)}</p></li>`;
-      }).join('')}</ol>`;
-      const maxB = Math.max(1, ...blockers.map(b => b[1]));
-      const blockHTML = blockers.length ? `<div class="hbars">${blockers.map(([k, n]) => `<div class="hb"><span class="l">${esc(k)}</span><span class="n">${n} 個系</span><span class="t" style="width:${Math.max(2, (n / maxB) * 100).toFixed(1)}%"></span></div>`).join('')}</div><p class="hint" style="margin-top:14px">用${esc(c.stdName)}算。</p>` : '<p class="hint" style="margin-top:12px">沒有被檢定擋住的校系。</p>';
-      if (!ui.tryS || ui.trySig !== c.sig) { ui.tryS = { ...c.thS }; ui.trySig = c.sig; }
-      const sc = tryScale();
-      const tryGrid = SCORE_KEYS.filter(k => st.f.untaken || taken(k) || L.val(ui.tryS, k) != null).map(k => sliderHTML('try', k, subj(k), L.val(ui.tryS, k) || 0, 15, sc)).join('');
-      el.innerHTML = head + hero + scopeBarHTML(scope.length) + allToggle +
-        `<section class="sec">${hIcon('boost', '每一科多考幾級分，有幾個系變好？')}<p class="sub">柱子上是落點變好的系數，下面是考到幾級分${c.mock ? `（${esc(c.name)}的級分和五標）` : ''}。按一根柱子看那個分數的變化。</p><p class="gains-base">現在${esc(GOOD)} <b>${fmtN(good0)}</b> 個・完全進不去 <b>${fmtN(out0)}</b> 個・共 ${fmtN(scope.length)} 個系</p>${grid}</section>
-        <section class="sec">${hIcon('alert', '擋住你的檢定')}<p class="sub">因此進不去的系</p>${blockHTML}</section>
-        <section class="sec" id="trySec">${hIcon('sliders', '試算')}<p class="sub">暫時改級分看落點怎麼變，不會改掉你存的成績。${c.mock ? `用${esc(c.name)}的級分和五標試算。` : ''}</p><div class="try-act"><button class="btn sm" type="button" data-act="tryReset">${icon('reset', 'sm')}改回「${esc(c.name)}」</button></div><div class="try-grid">${tryGrid}</div><div id="tryOut"></div></section>`;
-      renderTry();
-    }, 30);
+    if (!scope.length) {
+      el.innerHTML = head + scopeBarHTML(0) + `<div class="empty"><b>${ui.list === 'plan' ? '還沒有志願' : ui.list === 'fav' ? '還沒有候選' : '篩選後沒有校系'}</b><button class="btn" type="button" data-list="all">看全部</button></div>`;
+      return;
+    }
+    const { rows: allRows, blockers: allBlockers } = boostData(scope);
+    const series = mockSeries();
+    // subjects you have not taken (no score, no 模考) only matter if you are thinking of adding one
+    const taken = k => L.val(c.S, k) != null || (!skipped().includes(k) && !!series.out[k]);
+    const untaken = SCORE_KEYS.filter(k => !taken(k));
+    const rows = st.f.untaken ? allRows : allRows.filter(r => taken(r.k));
+    const NAME_RE = { 國: /國文/, 英: /英文/, 數A: /數學A|數A/, 數B: /數學B|數B/, 社: /社會/, 自: /自然/ };
+    const blockers = st.f.untaken ? allBlockers : allBlockers.filter(([lab]) => { const ks = SCORE_KEYS.filter(k => NAME_RE[k].test(lab)); return !ks.length || ks.some(taken); });
+    const allToggle = untaken.length ? `<label class="fcheck boost-all"><input type="checkbox" id="boostAll" ${st.f.untaken ? 'checked' : ''}> 也算沒考的科目（${untaken.map(k => ABBR[k]).join('、')}）和用到它們的系，想加考的話</label>` : '';
+    // the step worth aiming for: the fewest 級分 that already get 90% of what this subject can give
+    const ranked = bestSteps(rows);
+    const scale = c.mock ? `（${c.name}的級分）` : '';
+    let hero;
+    if (ranked.length) {
+      const { r, b, top } = ranked[0];
+      const lv = c.mock ? levelIn(c.std, r.k, b.to) : levelOf(r.k, b.to);
+      const tw = trendWord(series.out[r.k]);
+      // (Jay 12-08: one paragraph was hard to read. The step, what it does as two numbers, the rest as short lines,
+      // and the other subjects as a ranked list against the best one.)
+      const notes = [lv && lv !== '未達底標' ? `${b.to} 級分是${c.mock ? '這次模考的' : '學測'}${lv}` : '', tw, top && top.to > b.to && top.up > b.up ? `再考到 ${top.to} 級分，只多 ${top.up - b.up} 個` : ''].filter(Boolean);
+      hero = `<section class="hero boost-hero" style="${hue(SUBJ_LOOK[r.k])}"><h2><span>${subj(r.k)}</span> <span class="bh-step num">${r.cur || '沒考'} → ${b.to}</span> <small>級分</small></h2>
+        ${scale ? `<p class="bh-scale">${esc(scale.replace(/[（）]/g, ''))}</p>` : ''}
+        <div class="bh-stats"><div><b class="num">${fmtN(b.up)}</b><span>個校系落點變好</span></div>${b.unlock ? `<div><b class="num">${fmtN(b.unlock)}</b><span>個從進不去變可報</span></div>` : ''}</div>
+        ${notes.length ? `<ul class="bh-notes">${notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        ${ranked.length > 1 ? `<div class="bh-alts"><p>其他科目</p><ol>${ranked.slice(1, 4).map(x => `<li><span class="ba-s">${subj(x.r.k)}</span><span class="ba-step num">${x.r.cur || '沒考'} → ${x.b.to}</span><span class="ba-bar" aria-hidden="true"><i style="width:${Math.max(3, Math.round((x.b.up / b.up) * 100))}%"></i></span><b class="num">${fmtN(x.b.up)} 個</b></li>`).join('')}</ol></div>` : ''}
+        ${EXAM_SUBJ[r.k] ? `<button class="btn hlbtn" type="button" data-act="xquick" data-subj="${EXAM_SUBJ[r.k]}">${icon('pencil', 'sm')}練 ${EXAM_SUBJ[r.k]} 10 題</button>` : ''}</section>`;
+    } else hero = `<section class="hero"><h2>這些系裡，每科多考 1–5 級分都不會改變落點</h2><p>換一個範圍看看。</p></section>`;
+    // one table: each subject now (with its 模考 trend), then what 1–5 more 級分 would do
+    // One card per subject, most useful first: a small bar chart (taller = more 系 get a better 落點; the
+    // number under a bar is the 級分 you would reach) and one sentence saying what it adds up to.
+    const cards = rows.map(r => {
+      const valid = r.cells.filter(Boolean), max = Math.max(0, ...valid.map(x => x.up));
+      return { r, valid, max, best: max ? valid.find(x => x.up === max) : null };
+    }).sort((a, b) => b.max - a.max || (a.best && b.best ? (a.best.to - a.r.cur) - (b.best.to - b.r.cur) : 0));
+    const top = Math.max(1, ...cards.map(x => x.max));
+    ui.gcards = {};
+    const now = tally(scope), good0 = now.good, out0 = scope.filter(d => xTier(d) === '不符').length;
+    const trendTag = x => (!x || x.n < 2 ? '' : x.last > x.first ? '<span class="gi-tr up">模考進步中</span>' : x.last < x.first ? '<span class="gi-tr down">模考退步</span>' : '<span class="gi-tr">模考持平</span>');
+    // Each kind of gain is named with the LEAST 級分 that reaches it: the 34 系 that stop being 過不了 at 12
+    // stay unlocked at 13–15, so the sentence says 「考到 12 就有 34 個」, not the bar with the most 系變好.
+    const say = ({ r, valid, max, best }) => {
+      if (!valid.length) return '已經 15 級分（滿級分）。';
+      if (!best) return '多考 1–5 級分，這些校系的落點都不會變。';
+      const ul = Math.max(0, ...valid.map(x => x.unlock)), atUl = ul ? valid.find(x => x.unlock === ul) : null;
+      const plateau = valid.some(x => x.to > best.to);
+      const parts = [];
+      if (atUl && atUl.to < best.to) parts.push(`考到 <b>${atUl.to}</b> 就有 <b>${ul}</b> 個原本進不去的變可報`);
+      parts.push(`考到 <b>${best.to}</b> 變好的系最多（${max} 個）${atUl && atUl.to === best.to ? `，其中 ${ul} 個原本進不去` : ''}${plateau ? '，再多也不會更多' : ''}`);
+      return parts.join('；') + '。';
+    };
+    const grid = `<ol class="gains">${cards.map(x => {
+      const lv = x.r.cur ? (c.mock ? levelIn(c.std, x.r.k, x.r.cur) : levelOf(x.r.k, x.r.cur)) : '';
+      // the bar you picked (default: the one with the most 系變好); every bar is a button
+      const picked = x.valid.find(cl => cl.to === (ui.gsel || {})[x.r.k]) || x.best;
+      const bars = [0, 1, 2, 3, 4].map(i => {
+        const cl = x.r.cells[i];
+        if (!cl) return '<span class="gb na"><i></i><small>—</small></span>';
+        return `<button type="button" class="gb${picked === cl ? ' sel' : ''}${cl.up ? '' : ' zero'}" data-gsel="${x.r.k}:${cl.to}" aria-pressed="${picked === cl}" aria-label="${subj(x.r.k)}考到 ${cl.to} 級分：${cl.up} 個系變好${cl.unlock ? `，${cl.unlock} 個原本進不去` : ''}"><em>${cl.up}</em><i style="height:${Math.max(cl.up ? 5 : 3, (cl.up / top) * 64).toFixed(1)}px"></i><small>${cl.to}</small></button>`;
+      }).join('');
+      ui.gcards = ui.gcards || {};
+      ui.gcards[x.r.k] = { cur: x.r.cur, cells: x.valid, good0 };
+      return `<li class="gi${x.max ? '' : ' none'}" data-gcard="${x.r.k}" style="${hue(SUBJ_LOOK[x.r.k])}"><div class="gi-h"><span class="tile sm">${glyph(SUBJ_LOOK[x.r.k])}</span><b>${subj(x.r.k)}</b><span class="gi-now">${x.r.cur ? `現在 ${x.r.cur}${lv && lv !== '未達底標' ? `・${lv}` : ''}` : '沒考'}</span>${trendTag(series.out[x.r.k])}</div>
+        ${x.valid.length ? `<div class="gi-bars" role="group" aria-label="${subj(x.r.k)}：按柱子看考到幾級分的變化">${bars}</div>` : ''}
+        ${picked && x.max ? `<div class="gi-stats">${gStatsHTML(x.r.cur, picked, good0)}</div>` : ''}<p class="gi-say">${say(x)}</p></li>`;
+    }).join('')}</ol>`;
+    const maxB = Math.max(1, ...blockers.map(b => b[1]));
+    const blockHTML = blockers.length ? `<div class="hbars">${blockers.map(([k, n]) => `<div class="hb"><span class="l">${esc(k)}</span><span class="n">${n} 個系</span><span class="t" style="width:${Math.max(2, (n / maxB) * 100).toFixed(1)}%"></span></div>`).join('')}</div><p class="hint" style="margin-top:14px">用${esc(c.stdName)}算。</p>` : '<p class="hint" style="margin-top:12px">沒有被檢定擋住的校系。</p>';
+    if (!ui.tryS || ui.trySig !== c.sig) { ui.tryS = { ...c.thS }; ui.trySig = c.sig; }
+    const sc = tryScale();
+    const tryGrid = SCORE_KEYS.filter(k => st.f.untaken || taken(k) || L.val(ui.tryS, k) != null).map(k => sliderHTML('try', k, subj(k), L.val(ui.tryS, k) || 0, 15, sc)).join('');
+    el.innerHTML = head + hero + scopeBarHTML(scope.length) + allToggle +
+      `<section class="sec">${hIcon('boost', '每一科多考幾級分，有幾個系變好？')}<p class="sub">柱子上是落點變好的系數，下面是考到幾級分${c.mock ? `（${esc(c.name)}的級分和五標）` : ''}。按一根柱子看那個分數的變化。</p><p class="gains-base">現在${esc(GOOD)} <b>${fmtN(good0)}</b> 個・完全進不去 <b>${fmtN(out0)}</b> 個・共 ${fmtN(scope.length)} 個系</p>${grid}</section>
+      <section class="sec">${hIcon('alert', '擋住你的檢定')}<p class="sub">因此進不去的系</p>${blockHTML}</section>
+      <section class="sec" id="trySec">${hIcon('sliders', '試算')}<p class="sub">暫時改級分看落點怎麼變，不會改掉你存的成績。${c.mock ? `用${esc(c.name)}的級分和五標試算。` : ''}</p><div class="try-act"><button class="btn sm" type="button" data-act="tryReset">${icon('reset', 'sm')}改回「${esc(c.name)}」</button></div><div class="try-grid">${tryGrid}</div><div id="tryOut"></div></section>`;
+    renderTry();
   }
   function renderTry() {
     const out = $('#tryOut');
@@ -2936,33 +2949,20 @@ loadAppData().then(D => {
     const stepOf = r => { const top = bestOf(r); return top && r.cells.filter(Boolean).find(x => x.up >= top.up * 0.9) || top; };
     return rows.map(r => ({ r, b: stepOf(r), top: bestOf(r) })).filter(x => x.b && x.b.up > 0).sort((a, b) => b.b.up - a.b.up || (a.b.to - a.r.cur) - (b.b.to - b.r.cur));
   }
-  /** The best next step for the scores in use, worked out after the page has drawn (it re-judges every 系 5 × 6 times). */
-  function bestStepLater(fn) {
-    const c = cur();
-    if (!hasScores(c.S)) { fn(null); return; }
-    clearTimeout(bestStepLater.t);
-    bestStepLater.t = setTimeout(() => {
-      const scope = exploreBase();
-      if (!scope.length) { fn(null); return; }
-      const taken = k => L.val(c.S, k) != null;
-      const r = bestSteps(boostData(scope).rows.filter(x => taken(x.k)))[0];
-      fn(r ? { k: r.r.k, cur: r.r.cur, to: r.b.to, up: r.b.up } : null);
-    }, 40);
+  /** The best next step for the scores in use. */
+  function bestStep() {
+    const S = cur().S, scope = exploreBase();
+    const r = scope.length ? bestSteps(boostData(scope).rows.filter(x => L.val(S, x.k) != null))[0] : null;
+    return r ? { k: r.r.k, cur: r.r.cur, to: r.b.to, up: r.b.up } : null;
   }
   const EXAM_SUBJ = { 國: '國綜', 英: '英文', 數A: '數學A', 數B: '數學B', 社: '社會', 自: '自然' };
   /** 練習 opens with one answer: the subject worth the most, and a button that starts. */
   function practiceTop() {
     if (!hasScores()) return `<section class="boostcard"><p class="bc-t">輸入成績，就知道先練哪一科</p><button class="btn primary" type="button" data-act="obStart">${icon('edit', 'sm')}輸入成績</button></section>`;
-    bestStepLater(x => {
-      const box = $('#xBoost');
-      if (!box) return;
-      if (x) box.style.cssText = hue(SUBJ_LOOK[x.k]);
-      const why = `<button class="textbtn" type="button" data-tab="boost">為什麼是這科？</button>`;
-      box.innerHTML = x ? `<span class="tile">${glyph(SUBJ_LOOK[x.k])}</span><p class="bc-t">先練${subj(x.k)}<small>${x.cur} → ${x.to} 級分，${fmtN(x.up)} 個系變得更有機會</small></p>
-        <div class="bc-act"><button class="btn primary" type="button" data-act="xquick" data-subj="${EXAM_SUBJ[x.k]}">${icon('pencil', 'sm')}開始 10 題</button>${why}</div>`
-        : `<p class="bc-t">現在多考幾級分，落點都不會變<small>選一科練手感</small></p><div class="bc-act"><button class="textbtn" type="button" data-tab="boost">看各科分析</button></div>`;
-    });
-    return '<section class="boostcard" id="xBoost"><p class="bc-t">計算中…</p></section>';
+    const x = bestStep();
+    return x ? `<section class="boostcard" id="xBoost" style="${hue(SUBJ_LOOK[x.k])}"><span class="tile">${glyph(SUBJ_LOOK[x.k])}</span><p class="bc-t">先練${subj(x.k)}<small>${x.cur} → ${x.to} 級分，${fmtN(x.up)} 個系變得更有機會</small></p>
+        <div class="bc-act"><button class="btn primary" type="button" data-act="xquick" data-subj="${EXAM_SUBJ[x.k]}">${icon('pencil', 'sm')}開始 10 題</button><button class="textbtn" type="button" data-tab="boost">為什麼是這科？</button></div></section>`
+      : `<section class="boostcard" id="xBoost"><p class="bc-t">現在多考幾級分，落點都不會變<small>選一科練手感</small></p><div class="bc-act"><button class="textbtn" type="button" data-tab="boost">看各科分析</button></div></section>`;
   }
 
   // ------------------------------------------------------------------ guide
@@ -3098,6 +3098,7 @@ loadAppData().then(D => {
     if ($('#ctxSheet').open) renderCtxSheet();
     if ($('#menu').open) renderMenu();
     if ($('#sheet').open) renderFilterPanel();
+    boostSoon();
     save();
   }
   let qTimer = null;

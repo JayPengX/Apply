@@ -561,6 +561,10 @@ scenario('練習 and 怎麼進步', async ok => {
   await page.goto(URL_ + '#exam');
   await page.waitForSelector('#xBoost [data-act="xquick"]');
   ok(/先練/.test(await page.locator('#xBoost').innerText()), '練習 opens with the subject worth the most');
+  // Jay 12-31: "always pop a 計算中 for a minor second": whole in the frame the tap draws, each time
+  const atOnce = await page.evaluate(() => ['exam', 'boost'].map(t => { document.querySelector('.bnav[data-tab="plan"], .tab[data-tab="plan"]').click(); location.hash = ''; const b = document.createElement('button'); b.dataset.tab = t; document.body.append(b); b.click(); b.remove(); return document.querySelector(t === 'exam' ? '#xBoost [data-act="xquick"]' : '#boost .gains') ? '' : t; }).filter(Boolean));
+  ok(!atOnce.length, '練習 and 怎麼進步 are whole at once, no 計算中 ' + atOnce);
+  await go(page, 'exam');
   await page.click('#xBoost [data-tab="boost"]');
   await page.waitForSelector('#boost .gains');
   ok((await page.locator('#tabs [aria-current]').getAttribute('data-tab')) === 'exam', '怎麼進步 sits under 練習');
