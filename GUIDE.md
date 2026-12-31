@@ -213,6 +213,9 @@ src/logic.js     落點規則（純函式，瀏覽器與 Node 共用）
 src/app.js       介面
 src/motion.js    動畫（換頁、切換、長條、數字、收合；手機開「減少動態效果」就全部不動）
 src/exam.js      考古題（練習、模擬考、計分、錯題本；考卷用 <script> 載入 exams/<id>.js，下載後離線打開也能用）
+src/find.js      校系的字、搜尋、模考五標、用哪份成績看落點（網頁和 AI 助理共用）
+src/papers.js    考古題的準備、計分、題目轉成純文字（網頁和 AI 助理共用）
+ask.mjs          AI 助理（Orbit 的 MCP 連接器）問大學選系的問題都由它回答，不知道是誰問的
 src/paper.js     像真的考試：題本、答題卷、時間、紅筆批改（跟 exam.js 用同一份作答）
 src/ink.js       手寫：筆跡、手掌判斷、橡皮擦、復原，存在這台裝置
 src/index.html   版面；build 時把 CSS、JS（esbuild 壓縮）和資料（gzip＋base64，頁面用 DecompressionStream 解開）內嵌進來
