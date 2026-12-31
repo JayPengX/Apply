@@ -57,6 +57,7 @@ test('what to study, and which path', async () => {
   const r = await asks.improve({ you, scores: { 英: 14 } });
   assert.equal(r.subjects.length, 6);
   assert.ok(r.subjects.find(s => s.subject === '英文').more[2].betterDepts > 0);
+  assert.ok(r.subjects.find(s => s.now === '沒考').more.map(m => m.to).join() === '3,5,9,11', 'a subject not taken: its 標, not 1 級分');
   assert.ok(r.withThoseScores.better > 0 && r.whichPath.verdict);
   await assert.rejects(asks.improve({ you: {} }), e => e.say);
 });
@@ -70,6 +71,9 @@ test('考古題: listed, picked, one named, no answer until asked', async () => 
   assert.match(q.question, /機率皆為1\/3/);
   assert.deepEqual([q.answer, q.options['2']], ['2', '30元']);
   assert.ok((await asks.questions({ keys: ['gsat-115-ma#19'], answers: true })).questions[0].markingGuide.includes('法向量'));
+  const inPicture = await asks.questions({ paper: 'gsat-115-soc', numbers: [20] });
+  assert.deepEqual(inPicture.images.map(i => i.name), inPicture.questions[0].pictures);
+  assert.equal(Buffer.from(inPicture.images[0].data, 'base64').toString('latin1', 8, 12), 'WEBP');
   await assert.rejects(asks.questions({ subject: '體育' }), e => e.say);
   await assert.rejects(asks.questions({ paper: '../../x' }), e => e.say);
 });

@@ -146,6 +146,18 @@ export function makeAsks(read) {
       ...(answers ? { answer: answerOf(q), ...(q.rubric ? { markingGuide: short(q.rubric, 3500) } : {}) } : {}),
     };
   }
+  // The questions' own pictures (a figure, a table, a whole question), for an AI that can look.
+  const PICTURES = 6;
+  async function withImages(out) {
+    const paths = [...new Set(out.questions.flatMap(q => q.pictures || []))];
+    const images = (await Promise.all(paths.slice(0, PICTURES).map(async name => {
+      const u8 = await file(name).then(async r => new Uint8Array(await r.arrayBuffer())).catch(() => null);
+      let b = '';
+      for (let i = 0; i < (u8?.length || 0); i += 0x8000) b += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+      return b && { name, mimeType: 'image/webp', data: btoa(b) };
+    }))).filter(Boolean);
+    return { ...out, ...(images.length ? { images } : {}), ...(paths.length > images.length ? { note: `${paths.length} 張圖裡附了 ${images.length} 張；其他的一次問少一點題目再看。` } : {}) };
+  }
   const plainAnswer = x => String(x ?? '').normalize('NFKC').replace(/[－−–—]/g, '-').replace(/[＋]/g, '+').trim();
 
   return {
@@ -228,10 +240,12 @@ export function makeAsks(read) {
       const all = await data(), { F } = all, you = judged(all, y);
       needs(you);
       const list = codes.length ? codes.map(c => byCode(all, c)).filter(Boolean) : scope(all, a, you);
-      const now = you.now, counts = tally(list, now.tier), R = you.c.thS;
+      const now = you.now, counts = tally(list, now.tier), R = you.c.thS, std = you.c.std || {};
       const subjects = F.SCORE_KEYS.map(k => {
         const at = L.val(R, k) || 0, steps = [];
-        for (let to = at + 1; to <= Math.min(15, at + 5); to++) { const g = F.gain(list, now.tier, you.at({ ...R, [k]: String(to) }).tier); steps.push({ to, betterDepts: g.up, opened: g.unlock, 有把握: g.good }); }
+        // (A subject never taken: what each 標 of it would do; 1 or 2 級分 open nothing.)
+        const goals = at ? [1, 2, 3, 4, 5].map(n => at + n).filter(n => n <= 15) : [...new Set(['後標', '均標', '前標', '頂標'].map(t => +(std[k] || {})[t]).filter(Boolean))];
+        for (const to of goals) { const g = F.gain(list, now.tier, you.at({ ...R, [k]: String(to) }).tier); steps.push({ to, betterDepts: g.up, opened: g.unlock, 有把握: g.good }); }
         return { subject: F.subj(k), now: at || '沒考', more: steps };
       });
       const stop = {};
@@ -274,7 +288,7 @@ export function makeAsks(read) {
         for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
         picked = pool.slice(0, n);
       }
-      return { questions: picked.map(([d, q]) => question(d, q, seen, answers)) };
+      return withImages({ questions: picked.map(([d, q]) => question(d, q, seen, answers)) });
     },
 
     /** An answer marked by 大考中心's rules. A 非選擇題 comes back with its guide, for whoever asks to mark by. */
