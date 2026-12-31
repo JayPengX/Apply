@@ -5,7 +5,7 @@ window.ExamUI = function (ctx) {
   const { $, esc, icon, toast, getState, save } = ctx;
   const INDEX = window.EXAM_INDEX || [];
   const KIND = { gsat: '學測', ast: '分科' };
-  const SUBJ_ORDER = ['國綜', '英文', '數學A', '數學B', '社會', '自然', '數學甲', '數學乙', '歷史', '地理', '公民與社會', '物理', '化學', '生物'];
+  const SUBJ_ORDER = ['國綜', '國寫', '英文', '數學A', '數學B', '社會', '自然', '數學甲', '數學乙', '歷史', '地理', '公民與社會', '物理', '化學', '生物'];
   const TYPE = { single: '單選', multi: '多選', fill: '選填', open: '非選' };
   const cache = {}, waiting = {};
   const ui = { view: 'home', cell: 0, zoom: null };
@@ -22,7 +22,8 @@ window.ExamUI = function (ctx) {
     if (!e.acc || typeof e.acc !== 'object' || Array.isArray(e.acc)) e.acc = {};
     return e;
   }
-  const sess = () => ex().s || null;
+  // (ui.old: a paper written by hand before, opened again to look at)
+  const sess = () => ui.old || ex().s || null;
 
   // ---------------------------------------------------------------- loading papers (script files, so it also works offline from a saved copy)
   window.examLoaded = d => { cache[d.id] = prep(d); (waiting[d.id] || []).forEach(f => f(cache[d.id])); delete waiting[d.id]; };
@@ -97,24 +98,31 @@ window.ExamUI = function (ctx) {
     return 0;
   }
   const isRight = (q, a) => q.type !== 'open' && score(q, a) === q.pts && q.pts > 0;
-  const answered = a => a != null && a !== '' && !(Array.isArray(a) && !a.some(x => x)) && !(typeof a === 'object' && !Array.isArray(a) && !(a.text || a.ai != null));
+  const answered = a => a != null && a !== '' && !(Array.isArray(a) && !a.some(x => x)) && !(typeof a === 'object' && !Array.isArray(a) && !(a.text || a.ink || a.ai != null));
 
   // ---------------------------------------------------------------- sessions
   /** A session: which questions, in which mode, your answers, crossed-out options, flags and the clock. */
   async function startPaper(id, mode) {
     const d = await load(id);
+    if (mode === 'paper') {
+      await PD.load(id);
+      begin({ mode: 'full', paper: 1, wait: 1, rid: id + ':' + Date.now().toString(36), title: `${d.y} ${KIND[d.kind]}${d.subj}`, pid: id, qs: d.qs.map(q => [id, q.n]), dur: (d.min || 80) * 60 });
+      return;
+    }
     const withOpen = ex().open;
     const qs = d.qs.filter(q => withOpen || q.type !== 'open').map(q => [id, q.n]);
     begin({ mode, title: `${d.y} ${KIND[d.kind]}${d.subj}`, pid: id, qs, dur: mode === 'full' && d.min ? d.min * 60 : null });
   }
   function begin(s) {
     Object.assign(s, { i: 0, a: {}, x: {}, f: [], shown: [], t0: Date.now(), paused: 0, pauseAt: null, done: false });
+    ui.old = null;
     ex().s = s;
     ui.view = 'run'; ui.cell = 0;
     save();
     draw();
   }
-  const elapsed = s => Math.floor(((s.done ? s.end : s.pauseAt || Date.now()) - s.t0 - s.paused) / 1000);
+  // (像真的考試 waits on its cover until 開始作答)
+  const elapsed = s => s.wait ? 0 : Math.floor(((s.done ? s.end : s.pauseAt || Date.now()) - s.t0 - s.paused) / 1000);
   async function quick(subj, n, onlyWrong, cat) {
     let pool = [];
     if (onlyWrong) {
@@ -154,7 +162,8 @@ window.ExamUI = function (ctx) {
     if (!s.done) return;
     Object.assign(s, total(s));
     const h = s.pid && s.mode === 'full' && ex().hist[s.pid];
-    if (h && h[0]) Object.assign(h[0], { g: s.got, m: s.max });
+    if (h && h[0] && !ui.old) Object.assign(h[0], { g: s.got, m: s.max });
+    if (s.paper) PD.keep(s);
   }
   function submit() {
     const s = sess();
@@ -189,6 +198,7 @@ window.ExamUI = function (ctx) {
       h.length = Math.min(h.length, 5);
     }
     e.wrong = e.wrong.slice(-400);
+    if (s.paper) PD.keep(s);
     ui.view = 'result';
     save();
     draw();
@@ -203,6 +213,10 @@ window.ExamUI = function (ctx) {
     const s = sess();
     // while answering, the app's header and tab bar step aside so the question has the screen
     document.body.classList.toggle('xfocus', (ui.view === 'run' && !!s && !s.done || ui.view === 'review' && !!s) && !!$('#view-exam') && !$('#view-exam').hidden);
+    // 像真的考試: the desk lies over the page (on a phone the same run goes on one question at a time)
+    if (s && s.paper && document.body.classList.contains('xfocus') && PD.fits()) { root.innerHTML = ''; papersOf(s).then(() => { if (sess() === s && cache[s.pid]) { PD.show(s, ui.view === 'review'); tick(); } else if (!cache[s.pid]) { ui.view = 'home'; draw(); toast('題目載入失敗，請確認網路連線'); } }); return; }
+    PD.close();
+    if (s && s.wait && ui.view === 'run') { delete s.wait; s.t0 = Date.now(); s.paused = 0; s.pauseAt = null; }
     if (ui.view === 'run' && s && !s.done) return drawRun(root, s);
     if (ui.view === 'review' && s) return drawRun(root, s, true);
     if (ui.view === 'result' && s && s.done) return drawResult(root, s);
@@ -212,29 +226,31 @@ window.ExamUI = function (ctx) {
 
   const short = sj => (sj === '公民與社會' ? '公民' : sj);
   function drawHome(root) {
+    ui.old = null;
     const e = ex(), s = sess();
     if (s && !s.done) papersOf(s);
-    const subs = [...new Set(INDEX.map(p => p.subj))].sort((a, b) => SUBJ_ORDER.indexOf(a) - SUBJ_ORDER.indexOf(b));
+    // (國寫 is written by hand: only where there is room for the real sheets)
+    const subs = [...new Set(INDEX.map(p => p.subj))].filter(sj => sj !== '國寫' || PD.fits()).sort((a, b) => SUBJ_ORDER.indexOf(a) - SUBJ_ORDER.indexOf(b));
     if (!subs.includes(ui.qs)) ui.qs = '';
     // whole papers of the subject picked, newest first
     const papers = INDEX.filter(p => p.subj === ui.qs).sort((a, b) => b.y - a.y);
-    const years = papers.map(p => { const h = e.hist[p.id] && e.hist[p.id][0]; return `<button type="button" class="xp-y" data-xpaper="${p.id}" aria-label="${p.y} ${KIND[p.kind]}${esc(short(p.subj))}">${p.y}${h ? `<small>${Math.round((h.g / (h.m || 1)) * 100)}%</small>` : ''}</button>`; }).join('');
-    const resume = s && !s.done ? `<section class="sec xr-card"><div><b>${esc(s.title)}</b><small>${s.mode === 'full' ? '模擬考' : '練習'}・第 ${s.i + 1}／${s.qs.length} 題${s.dur ? `・剩 ${fmtT(s.dur - elapsed(s))}` : ''}</small></div><div class="xr-act"><button class="btn primary sm" type="button" data-xact="resume">繼續</button><button class="btn sm" type="button" data-xact="quit">放棄</button></div></section>` : s && s.done ? `<section class="sec xr-card"><div><b>${esc(s.title)}</b><small>上次結果：${s.got}／${s.max} 分</small></div><div class="xr-act"><button class="btn sm" type="button" data-xact="result">看結果</button></div></section>` : '';
+    const years = papers.map(p => { const h = e.hist[p.id] && e.hist[p.id][0]; return `<button type="button" class="xp-y" data-xpaper="${p.id}" aria-label="${p.y} ${KIND[p.kind]}${esc(short(p.subj))}">${p.y}${h && h.m ? `<small>${Math.round((h.g / h.m) * 100)}%</small>` : ''}</button>`; }).join('');
+    const resume = s && !s.done ? `<section class="sec xr-card"><div><b>${esc(s.title)}</b><small>${s.paper ? '像真的考試' : `${s.mode === 'full' ? '模擬考' : '練習'}・第 ${s.i + 1}／${s.qs.length} 題`}${s.dur ? `・剩 ${fmtT(s.dur - elapsed(s))}` : ''}</small></div><div class="xr-act"><button class="btn primary sm" type="button" data-xact="resume">繼續</button><button class="btn sm" type="button" data-xact="quit">放棄</button></div></section>` : s && s.done ? `<section class="sec xr-card"><div><b>${esc(s.title)}</b><small>上次結果：${s.got}／${s.max} 分</small></div><div class="xr-act"><button class="btn sm" type="button" data-xact="result">看結果</button></div></section>` : '';
     // one tile per subject: how you do on it so far, and how many of its questions sit in 錯題本
     const wrongBy = {};
     e.wrong.forEach(k => { const p = INDEX.find(x => x.id === k.split('#')[0]); if (p) wrongBy[p.subj] = (wrongBy[p.subj] || 0) + 1; });
     const tile = sj => {
       const a = e.acc[sj], pct = a && a[1] ? Math.round((a[0] / a[1]) * 100) : null;
       const look = ctx.look(sj), on = ui.qs === sj;
-      return `<button type="button" class="xt${on ? ' on' : ''}" style="${look.css}" data-xsubj="${esc(sj)}" aria-expanded="${on}"><span class="tile">${look.svg}</span><b>${esc(short(sj))}</b><small>${pct == null ? '還沒練過' : `答對 ${pct}%${wrongBy[sj] ? `・錯 ${wrongBy[sj]}` : ''}`}</small></button>${on ? panel(look) : ''}`;
+      return `<button type="button" class="xt${on ? ' on' : ''}" style="${look.css}" data-xsubj="${esc(sj)}" aria-expanded="${on}"><span class="tile">${look.svg}</span><b>${esc(short(sj))}</b><small>${sj === '國寫' ? '手寫兩篇' : pct == null ? '還沒練過' : `答對 ${pct}%${wrongBy[sj] ? `・錯 ${wrongBy[sj]}` : ''}`}</small></button>${on ? panel(look) : ''}`;
     };
     // what a subject opens to, right under its tile: how many, which part, start, or a whole paper
     const panel = look => `<section class="xq-panel" id="xqQuick" style="${look.css}">
-        <div class="segctl" role="group" aria-label="題數">${[10, 20, 40].map(n => `<button type="button" data-xqn="${n}" aria-pressed="${(ui.qn || 10) === n}">${n} 題</button>`).join('')}</div>
+        ${ui.qs === '國寫' ? '' : `<div class="segctl" role="group" aria-label="題數">${[10, 20, 40].map(n => `<button type="button" data-xqn="${n}" aria-pressed="${(ui.qn || 10) === n}">${n} 題</button>`).join('')}</div>
         ${catChips(ui.qs)}
-        <button class="btn primary block xq-go" type="button" data-xact="quick">開始 ${esc(short(ui.qs))}${ui.cat ? '・' + esc(ui.cat) : ''} ${ui.qn || 10} 題</button>
+        <button class="btn primary block xq-go" type="button" data-xact="quick">開始 ${esc(short(ui.qs))}${ui.cat ? '・' + esc(ui.cat) : ''} ${ui.qn || 10} 題</button>`}
         ${papers.length ? `<div id="xPapers"><h3>整份考卷</h3><div class="xp-ys">${years}</div>
-        <label class="fcheck"><input type="checkbox" id="xOpen" ${e.open ? 'checked' : ''}> 包含非選擇題（Orbit AI 批改）</label></div>` : ''}</section>`;
+        ${ui.qs === '國寫' ? '' : `<label class="fcheck"><input type="checkbox" id="xOpen" ${e.open ? 'checked' : ''}> 包含非選擇題（Orbit AI 批改）</label>`}</div>` : ''}</section>`;
     const gs = subs.filter(sj => INDEX.some(p => p.kind === 'gsat' && p.subj === sj)), as = subs.filter(sj => !gs.includes(sj));
     root.innerHTML = `<h1 class="sr">練習</h1>
       ${ctx.homeTop ? ctx.homeTop() : ''}
@@ -283,18 +299,15 @@ window.ExamUI = function (ctx) {
     return `<div class="xcells">${cells}</div>${pad}<p class="hint">每一格填一個數字或符號（－、±），格子的位置看題目裡的方框。</p>`;
   }
 
-  /** 大考中心's 評分原則 for a 非選擇題: its own part, or the paper's whole text when the part was cut short
-   *  (a page break in the PDF: 45 of 386 parts end at 「二、評分原則：」). */
-  function rubricOf(d, q) {
-    const r = String(q.rubric || '').trim();
-    return r && !/評分原則[：:]?\s*$/.test(r) && !/^\d+、/.test(r) ? r : String(d.rubric || r);
-  }
+  /** 大考中心's 評分原則 for a 非選擇題 (its own part, whole: scripts/exam_rubrics.py). */
+  const rubricOf = (d, q) => String(q.rubric || '').trim();
   /** Orbit AI's marking of one answer: the score, each part of the guide given or not, why, and what full marks need. */
   function gradeHTML(fb) {
     if (!fb || fb.score == null) return '';
     const full = fb.score >= fb.pts;
     return `<div class="xai" aria-live="polite"><div class="xai-h">${icon('ai')}<span>Orbit AI 照評分原則批改</span><span class="xai-s"><b>${fb.score}</b>／${fb.pts} 分</span></div>
       ${fb.points && fb.points.length > 1 ? `<ul>${fb.points.map(p => `<li class="${p.got < p.max ? 'lost' : ''}"><span>${esc(p.need)}</span><b>${p.got}／${p.max}</b></li>`).join('')}</ul>` : ''}
+      ${fb.read ? `<p class="xai-read"><small>讀到的手寫</small>${esc(fb.read)}</p>` : ''}
       <p>${esc(fb.why)}</p>
       ${!full && fb.fix ? `<p class="fix"><small>怎麼拿滿分</small>${esc(fb.fix)}</p>` : ''}
       <p class="xai-note">AI 批改可能有誤差，對照下面的評分原則看。</p></div>`;
@@ -305,54 +318,108 @@ window.ExamUI = function (ctx) {
     // (A mock exam is marked after 交卷, like the real one.)
     const grade = mock ? '' : busy ? `<p class="ai-busy">${icon('ai', 'sm')}批改中…</p>` : ctx.ai.btn(v.fb ? '重新批改' : 'AI 批改', 'data-xact="grade"', 'sm' + (v.fb ? '' : ' primary'));
     const rub = rubricOf(d, q);
+    if ((show || v.fb) && !PD.has(d.id)) PD.load(d.id).then(() => draw(), () => {}); // (its guide as printed)
     return `<div class="xopen"><label class="xo-in"><span>你的作答</span><textarea id="xText" rows="5" ${show ? 'readonly' : ''}>${esc(v.text || '')}</textarea></label>
       ${grade ? `<div class="mv-act">${grade}</div>` : ''}
       ${gradeHTML(v.fb)}
       <label class="xo-in sm"><span>得分（0–${q.pts} 分${v.fb ? '，AI 批改的，可以改' : '，可以自己對照評分原則填'}）</span><input id="xAi" type="number" inputmode="decimal" min="0" max="${q.pts}" step="0.5" value="${v.ai != null ? esc(v.ai) : ''}"></label>
       ${mock ? '<p class="hint">交卷後可以用 Orbit AI 批改，或自己對照評分原則給分。不想做非選擇題可以直接跳過。</p>' : ''}
-      ${(show || v.fb) && rub ? `<details class="fold"><summary>${icon('chevR', 'sm')}評分原則</summary><div class="long">${esc(rub)}</div></details>` : ''}</div>`;
+      ${show || v.fb ? rubricFold(d, q) : ''}</div>`;
   }
 
   // ---------------------------------------------------------------- Orbit AI marks a 非選擇題 (Orbit-Core apply-ai.js 'apply-grade')
-  const plainOf = h => String(h || '').replace(/<math[\s\S]*?<\/math>/g, m => m.replace(/<[^>]+>/g, '')).replace(/<br\s*\/?>|<\/p>/g, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
-  /** A question's pictures (its cropped page, or figures in it and its passage): at most 2, as base64 for the AI. */
+  /** A question's HTML as text the AI reads as printed: fractions, powers, roots and tables keep their shape (tags alone gone, x² read as x2). */
+  function plainOf(html) {
+    const t = document.createElement('template');
+    t.innerHTML = String(html || '');
+    const wrap = x => (/^[\w.°′πθαβ]*$/.test(x) ? x : `(${x})`);
+    const kids = n => [...n.childNodes].map(walk).join('');
+    function walk(n) {
+      if (n.nodeType === 3) return n.data;
+      if (n.nodeType !== 1) return '';
+      const [x, y, z] = [...n.children].map(c => walk(c).trim());
+      switch (n.localName) {
+        case 'mfrac': return `${wrap(x)}/${wrap(y)}`;
+        case 'msup': return `${wrap(x)}^${wrap(y)}`;
+        case 'msub': return `${x}_${wrap(y)}`;
+        case 'msubsup': case 'munderover': return `${x}_${wrap(y)}^${wrap(z)}`;
+        case 'msqrt': return `√(${kids(n).trim()})`;
+        case 'mroot': return `${wrap(y)}√(${x})`;
+        case 'sup': return `^${wrap(kids(n).trim())}`;
+        case 'sub': return `_${wrap(kids(n).trim())}`;
+        case 'mtr': case 'tr': return [...n.children].map(c => walk(c).trim()).join(' | ') + '\n';
+        case 'mtable': return `\n${kids(n)}`;
+        case 'br': return '\n';
+        case 'p': case 'div': return kids(n) + '\n';
+        case 'mspace': return ' ';
+        case 'u': return kids(n).trim() ? `【${kids(n)}】` : '＿＿';
+        default: return kids(n);
+      }
+    }
+    return walk({ nodeType: 1, localName: '', children: [], childNodes: t.content.childNodes }).replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  /** One of the site's pictures as the AI takes it. */
+  async function fileOf(src) {
+    try {
+      const r = await fetch(src);
+      if (!r.ok) return null;
+      const blob = await r.blob();
+      const data = await new Promise((done, fail) => { const f = new FileReader(); f.onload = () => done(String(f.result).split(',')[1] || ''); f.onerror = fail; f.readAsDataURL(blob); });
+      return { mime_type: blob.type || 'image/webp', data };
+    } catch (e) { return null; }
+  }
+  /** 「評分原則」: as 大考中心 printed it where it has formulas or a drawing, else its words. */
+  function rubricFold(d, q) {
+    const rub = rubricOf(d, q), g = PD.guide(d.id, q.n);
+    return rub ? `<details class="fold"><summary>${icon('chevR', 'sm')}評分原則</summary>${g.length ? `<div class="guide">${g.map(([src, r]) => `<img src="${src}" loading="lazy" style="aspect-ratio:1/${r}" alt="第 ${esc(q.n)} 題的評分原則">`).join('')}</div>` : `<div class="long">${esc(rub)}</div>`}</details>` : '';
+  }
+  const NEEDS_EYES = /圖|表\s*\d|附表|<img|<math|<table/;
+  /** What a marker must see of a question: where it names a figure or a table or has a formula, the printed page itself, from its
+   *  passage to the next question (paper.js asked); else nothing, its words are enough. */
   async function picturesOf(d, q) {
-    const g = q.g != null ? d.items[q.g] : null;
+    const g = q.g != null ? d.items[q.g] : null, said = [q.html, q.text, g && g.html, g && g.text].join(' ');
+    if (!NEEDS_EYES.test(said) && !(q.img || []).length && !(g && (g.img || []).length) && (q.html || q.text)) return [];
+    const seen = await PD.asked(d, q).catch(() => []);
+    if (seen.length) return seen;
     const srcs = [...(q.img || []), ...(g && g.img || [])];
     for (const h of [q.html, g && g.html]) for (const m of String(h || '').matchAll(/<img[^>]+src="(img\/[^"]+)"/g)) srcs.push(m[1]);
-    const one = async src => {
-      try {
-        const r = await fetch('exams/' + src);
-        if (!r.ok) return null;
-        const blob = await r.blob();
-        const data = await new Promise((done, fail) => { const f = new FileReader(); f.onload = () => done(String(f.result).split(',')[1] || ''); f.onerror = fail; f.readAsDataURL(blob); });
-        return { mime_type: blob.type || 'image/webp', data };
-      } catch (e) { return null; }
-    };
-    return (await Promise.all([...new Set(srcs)].slice(0, 2).map(one))).filter(Boolean);
+    return (await Promise.all([...new Set(srcs)].slice(0, 3).map(x => fileOf('exams/' + x)))).filter(Boolean);
   }
-  async function grade(s) {
-    const k = s.qs[s.i], key = k.join('#'), [d, q] = qOf(k);
+  async function grade(s, k = s.qs[s.i]) {
+    const key = k.join('#'), [d, q] = qOf(k);
     const v = s.a[key] && typeof s.a[key] === 'object' && !Array.isArray(s.a[key]) ? s.a[key] : {};
-    if (!String(v.text || '').trim()) { toast('先寫下你的作答'); $('#xText') && $('#xText').focus(); return; }
+    const typed = String(v.text || '').trim(), hand = v.ink && (!typed || !v.kb);
+    if (!typed && !hand) { toast('先寫下你的作答'); $('#xText') && $('#xText').focus(); return null; }
     const g = q.g != null ? d.items[q.g] : null;
     const qText = q.html ? plainOf(q.html) : q.text || '', gText = g ? (g.html ? plainOf(g.html) : g.text || '') : '';
     ui.grading = qKey(d, q); draw();
-    const images = await picturesOf(d, q);
+    await PD.load(d.id).catch(() => {});
+    const images = await picturesOf(d, q), guideImages = (await Promise.all(PD.guide(d.id, q.n).slice(0, 3).map(g => fileOf(g[0])))).filter(Boolean), answerImages = hand ? await PD.pictures(s, q.n) : [];
+    if (hand && !answerImages.length) { ui.grading = null; draw(); toast('手寫的作答在寫的那台裝置上'); return null; }
     const out = await ctx.ai.ask('apply-grade', {
-      exam: `${d.y} 學年度${KIND[d.kind]}${d.subj}`, n: q.n, pts: q.pts, answer: v.text,
+      exam: `${d.y} 學年度${KIND[d.kind]}${d.subj}`, n: q.n, pts: ptsOf(q), answer: hand ? '' : v.text, ...(hand ? { answerImages } : {}),
       // (the passage first, cut so the question itself always fits)
       question: (gText ? `【題組文章／資料】\n${gText.slice(0, Math.max(0, 2300 - qText.length))}\n\n【題目】\n` : '') + qText,
-      rubric: rubricOf(d, q), images,
+      rubric: rubricOf(d, q), images, guideImages,
     });
     ui.grading = null;
     if (out && out.score != null) {
       const cur = s.a[key] && typeof s.a[key] === 'object' && !Array.isArray(s.a[key]) ? s.a[key] : {};
-      s.a[key] = { ...cur, ai: out.score, fb: { score: out.score, pts: out.pts, points: out.points || [], why: out.why, fix: out.fix || '' } };
+      s.a[key] = { ...cur, ai: out.score, fb: { score: out.score, pts: out.pts, points: out.points || [], why: out.why, fix: out.fix || '', ...(out.read ? { read: out.read } : {}) } };
       recount(s);
       save();
     }
     draw();
+    return out && out.score != null ? out : null;
+  }
+  const ptsOf = q => Math.round(q.pts * 2) / 2;
+  /** Under a 非選擇題's box after 交卷: its marking, a score of one's own, the guide. away: written on another device. */
+  function gradeUI(d, q, v, away) {
+    const rub = rubricOf(d, q), did = v.text || v.ink, busy = ui.grading === qKey(d, q);
+    return `${!did ? '<p class="ps-none">沒有作答</p>' : away ? '<p class="hint">手寫的作答留在寫的那台裝置上。</p>' : `<div class="mv-act">${busy ? `<p class="ai-busy">${icon('ai', 'sm')}批改中…</p>` : ctx.ai.btn(v.fb ? '重新批改' : 'AI 批改', `data-pgrade="${esc(q.n)}"`, 'sm' + (v.fb ? '' : ' primary'))}</div>`}
+      ${gradeHTML(v.fb)}
+      ${did ? `<label class="ps-s"><span>得分</span><input data-pai="${esc(q.n)}" type="number" inputmode="decimal" min="0" max="${ptsOf(q)}" step="0.5" value="${v.ai != null ? esc(v.ai) : ''}" aria-label="第 ${esc(q.n)} 題得分"><span>／${ptsOf(q)}</span></label>` : ''}
+      ${rubricFold(d, q)}`;
   }
 
   const shortSec = n => n.replace(/^第[壹貳參肆伍]部分[、，]?/, '').replace(/^[一二三四五六七八九十]+、/, '').replace(/或非選擇題$/, '');
@@ -408,16 +475,16 @@ window.ExamUI = function (ctx) {
       const a = s.a[k.join('#')];
       const v = score(q, a);
       const ok = q.type === 'open' ? null : isRight(q, a);
-      const mine = q.type === 'fill' ? (Array.isArray(a) ? a.map(x => x || '·').join(' ') : '—') : q.type === 'multi' ? (a && a.length ? a.join('') : '—') : q.type === 'open' ? (a && a.text ? '有作答' : '—') : a || '—';
+      const mine = q.type === 'fill' ? (Array.isArray(a) ? a.map(x => x || '·').join(' ') : '—') : q.type === 'multi' ? (a && a.length ? a.join('') : '—') : q.type === 'open' ? (a && a.ink ? '手寫' : a && a.text ? '有作答' : '—') : a || '—';
       return `<tr class="${!answered(a) ? 'unans' : ok === true ? 'ok' : ok === false ? 'bad' : ''}"><td><button type="button" class="textbtn" data-xrev="${i}">${s.pid ? '' : esc(`${d.y}${KIND[d.kind]} `)}${esc(q.n)}</button></td><td>${TYPE[q.type] || ''}</td><td>${esc(mine)}</td><td>${q.type === 'fill' ? esc(q.ans.join(' ')) : q.type === 'open' ? '—' : esc(q.ans || '—')}</td><td class="num">${v == null ? '—' : v}／${q.pts}</td></tr>`;
     }).join('');
     const nOpen = s.qs.filter(k => { const [, q] = qOf(k); return q && q.type === 'open'; }).length;
     const pct = s.max ? Math.round((s.got / s.max) * 100) : 0;
     const practice = s.mode === 'practice', subjs = new Set(s.qs.map(k => qOf(k)[0].subj));
-    root.innerHTML = `<header class="page-h"><div><h1>${esc(s.title)}</h1><p>${s.mode === 'full' ? '模擬考' : '練習'}・用時 ${fmtT(elapsed(s))}${s.dur ? `（限時 ${Math.round(s.dur / 60)} 分）` : ''}</p></div></header>
-      <section class="hero xres" style="${subjs.size === 1 ? ctx.look([...subjs][0]).css : ''}">${practice ? `<div class="xres-big"><b class="num">${s.nRight || 0}</b><span>／作答 ${s.nAns || 0} 題答對</span><small>${s.nAns ? Math.round(((s.nRight || 0) / s.nAns) * 100) + '%' : ''}</small></div><p class="sub">共 ${s.qs.length} 題${s.qs.length > (s.nAns || 0) ? `，${s.qs.length - (s.nAns || 0)} 題沒寫（不算分）` : ''}・作答的題目得 ${s.got}／${s.max} 分。</p>` : `<div class="xres-big"><b class="num">${s.got}</b><span>／${s.max} 分</span><small>${pct}%</small></div>`}
-        <p class="sub">${nOpen ? `另有 ${nOpen} 題非選擇題${s.qs.some(k => { const [, q] = qOf(k); const a = s.a[k.join('#')]; return q && q.type === 'open' && a && a.ai != null; }) ? '，有分數的已算進去' : '還沒有分數：逐題檢討裡可以用 Orbit AI 批改'}。` : ''}答錯的題目會放進錯題本。這是原始分數，不是級分。</p>
-        <div class="mv-act"><button class="btn hlbtn sm" type="button" data-xrev="0">${icon('search', 'sm')}逐題檢討</button><button class="btn sm" type="button" data-xact="wrong" ${ex().wrong.length ? '' : 'disabled'}>錯題本（${ex().wrong.length}）</button><button class="btn sm" type="button" data-xact="home">回練習</button></div></section>
+    root.innerHTML = `<header class="page-h"><div><h1>${esc(s.title)}</h1><p>${s.paper ? '像真的考試' : s.mode === 'full' ? '模擬考' : '練習'}・用時 ${fmtT(elapsed(s))}${s.dur ? `（限時 ${Math.round(s.dur / 60)} 分）` : ''}</p></div></header>
+      <section class="hero xres" style="${subjs.size === 1 ? ctx.look([...subjs][0]).css : ''}">${practice ? `<div class="xres-big"><b class="num">${s.nRight || 0}</b><span>／作答 ${s.nAns || 0} 題答對</span><small>${s.nAns ? Math.round(((s.nRight || 0) / s.nAns) * 100) + '%' : ''}</small></div><p class="sub">共 ${s.qs.length} 題${s.qs.length > (s.nAns || 0) ? `，${s.qs.length - (s.nAns || 0)} 題沒寫（不算分）` : ''}・作答的題目得 ${s.got}／${s.max} 分。</p>` : s.max ? `<div class="xres-big"><b class="num">${s.got}</b><span>／${s.max} 分</span><small>${pct}%</small></div>` : '<div class="xres-big"><span>寫完了，等批改</span></div>'}
+        <p class="sub">${nOpen ? `${s.max ? '另有 ' : ''}${nOpen} 題非選擇題${s.qs.some(k => { const [, q] = qOf(k); const a = s.a[k.join('#')]; return q && q.type === 'open' && a && a.ai != null; }) ? '，有分數的已算進去' : `還沒有分數：${s.paper && PD.fits() ? '改好的卷子' : '逐題檢討'}裡可以用 Orbit AI 批改`}。` : ''}${s.pid && s.pid.endsWith('-ess') ? '' : '答錯的題目會放進錯題本。'}這是原始分數，不是級分。</p>
+        <div class="mv-act"><button class="btn hlbtn sm" type="button" data-xrev="0">${icon(s.paper ? 'pencil' : 'search', 'sm')}${s.paper && PD.fits() ? '看改好的卷子' : '逐題檢討'}</button><button class="btn sm" type="button" data-xact="wrong" ${ex().wrong.length ? '' : 'disabled'}>錯題本（${ex().wrong.length}）</button><button class="btn sm" type="button" data-xact="home">回練習</button></div></section>
       <section class="sec"><div class="tablewrap"><table class="xrt"><thead><tr><th>題</th><th>題型</th><th>你的答案</th><th>正確答案</th><th>得分</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
   }
 
@@ -443,14 +510,15 @@ window.ExamUI = function (ctx) {
     const im = ev.target.closest && ev.target.closest('img.crop');
     if (im && el() && el().contains(im)) { zoom(im.getAttribute('src')); return true; }
     const b = ev.target.closest('button, summary');
-    if (!b || !(el() && el().contains(b) || b.closest('#xMode'))) return false;
+    if (!b || !(el() && el().contains(b) || b.closest('#xMode') || PD.contains(b))) return false;
     const ds = b.dataset, s = sess();
+    if (PD.contains(b) && PD.onClick(b)) return true;
     if (ds.xpaper) { ui.pick = ds.xpaper; pickMode(ds.xpaper); return true; }
     if (ds.xqn) { ui.qn = +ds.xqn; draw(); return true; }
     if (ds.xsubj) { ui.qs = ds.xsubj; ui.cat = ''; draw(); return true; }
     if (ds.xcat != null) { ui.cat = ds.xcat; draw(); return true; }
     if (ds.xgo != null && s) { s.i = +ds.xgo; ui.grid = false; ui.cell = 0; save(); draw(); window.scrollTo(0, 0); return true; }
-    if (ds.xrev != null && s) { s.i = +ds.xrev; ui.view = 'review'; draw(); window.scrollTo(0, 0); return true; }
+    if (ds.xrev != null && s) { s.i = +ds.xrev; ui.view = 'review'; draw(); window.scrollTo(0, 0); if (s.paper) { const n = s.qs[s.i][1], first = !+ds.xrev; setTimeout(() => PD.goTo(first ? null : n), 0); } return true; }
     if (ds.xa && s) {
       const k = s.qs[s.i].join('#'), [, q] = qOf(s.qs[s.i]);
       if (q.type === 'multi') { const a = new Set(s.a[k] || []); a.has(ds.xa) ? a.delete(ds.xa) : a.add(ds.xa); s.a[k] = q.labels.filter(l => a.has(l)); }
@@ -477,7 +545,7 @@ window.ExamUI = function (ctx) {
     }
     const act = ds.xact;
     if (!act) return false;
-    if (act === 'home') { if (s && !s.done && s.dur && ui.view === 'run') toast('模擬考還在計時，可以從練習頁「繼續」'); ui.view = 'home'; ui.grid = false; draw(); window.scrollTo(0, 0); return true; }
+    if (act === 'home') { if (s && !s.done && s.dur && ui.view === 'run') s.wait ? ex().s = null : toast('還在計時，可以從練習頁「繼續」'); ui.view = 'home'; ui.grid = false; draw(); window.scrollTo(0, 0); return true; }
     if (act === 'resume') { ui.view = 'run'; if (s && s.pauseAt) { s.paused += Date.now() - s.pauseAt; s.pauseAt = null; } draw(); return true; }
     if (act === 'quit') { ex().s = null; save(); draw(); return true; }
     if (act === 'result') { ui.view = 'result'; draw(); return true; }
@@ -494,7 +562,8 @@ window.ExamUI = function (ctx) {
     if (act === 'quick') { quick(ui.qs, ui.qn || 10, false, ui.cat).catch(() => toast('題目載入失敗，請確認網路連線')); return true; }
     if (act === 'wrong') { quick(null, 0, true).catch(() => toast('題目載入失敗，請確認網路連線')); return true; }
     if (act === 'grade' && s) { grade(s); return true; }
-    if (act === 'full' || act === 'practice') { const id = ui.pick; ui.pick = null; $('#xMode') && $('#xMode').close(); startPaper(id, act).catch(() => toast('題目載入失敗，請確認網路連線')); return true; }
+    if (act === 'last') { const id = ui.pick; $('#xMode').close(); Promise.all([PD.last(id), load(id)]).then(([o]) => { if (o) { ui.old = o; ui.view = 'review'; draw(); } }); return true; }
+    if (act === 'full' || act === 'practice' || act === 'paper') { const id = ui.pick; ui.pick = null; $('#xMode') && $('#xMode').close(); startPaper(id, act).catch(() => toast('題目載入失敗，請確認網路連線')); return true; }
     if (act === 'modeClose') { $('#xMode').close(); return true; }
     return false;
   }
@@ -515,14 +584,17 @@ window.ExamUI = function (ctx) {
     const p = INDEX.find(x => x.id === id);
     const dlg = $('#xMode');
     const h = (ex().hist[id] || [])[0];
-    $('#xmBody').innerHTML = `<p class="mv-q">${p.y} 學年度${KIND[p.kind]}${esc(p.subj)}</p>${h ? `<p class="sub">上次模擬考（${esc(h.d)}）：<b>${h.g}</b>／${h.m} 分，用時 ${fmtT(h.t)}</p>` : ''}<p class="sub">${p.n} 題${p.open ? `（其中 ${p.open} 題非選擇題，${ex().open ? '會出現，交卷後可以用 Orbit AI 批改' : '預設跳過，可在練習頁打開'}）` : ''}・正式考試 ${p.min || '—'} 分鐘</p>
-      <div class="xm-opts"><button class="xm-o" type="button" data-xact="full"><b>${icon('cal', 'sm')}模擬考</b><span>照正式時間倒數計時，交卷後才看答案和分數。</span></button>
-      <button class="xm-o" type="button" data-xact="practice"><b>${icon('check', 'sm')}練習</b><span>不限時，每題作答後可以馬上對答案。</span></button></div>`;
+    $('#xmBody').innerHTML = `<p class="mv-q">${p.y} 學年度${KIND[p.kind]}${esc(p.subj)}</p>${h ? `<p class="sub">上次模擬考（${esc(h.d)}）：<b>${h.g}</b>／${h.m} 分，用時 ${fmtT(h.t)}</p>` : ''}<p class="sub">${p.n} 題${p.open ? `${p.subj === '國寫' ? '' : `（${p.open} 題非選擇題）`}` : ''}・正式考試 ${p.min || '—'} 分鐘</p>
+      <div class="xm-opts">${PD.fits() ? `<button class="xm-o xm-real" type="button" data-xact="paper"><b>${icon('pencil', 'sm')}像真的考試</b><span>${p.subj === '國寫' ? '真的題本和答題卷，手寫兩篇，計時。' : '真的題本，一頁一頁寫；答題卷在旁邊，畫卡、手寫，計時。'}</span></button><div id="xmLast"></div>` : ''}
+      ${p.subj === '國寫' ? '' : `<button class="xm-o" type="button" data-xact="full"><b>${icon('cal', 'sm')}模擬考</b><span>照正式時間倒數計時，交卷後才看答案和分數。</span></button>
+      <button class="xm-o" type="button" data-xact="practice"><b>${icon('check', 'sm')}練習</b><span>不限時，每題作答後可以馬上對答案。</span></button>`}</div>`;
+    if (PD.fits()) PD.last(id).then(o => { const at = $('#xmLast'); if (o && at && ui.pick === id) at.outerHTML = `<button class="btn sm ghost xm-last" type="button" data-xact="last">${icon('history', 'sm')}看上次寫的卷子</button>`; });
     if (!dlg.open) dlg.showModal();
   }
   function onInput(ev) {
     const t = ev.target, s = sess();
     if (!s) return false;
+    if (PD.contains(t) && PD.onInput(t)) return true;
     if (t.id === 'xText' || t.id === 'xAi') {
       const k = s.qs[s.i].join('#'), v = s.a[k] && typeof s.a[k] === 'object' && !Array.isArray(s.a[k]) ? s.a[k] : {};
       if (t.id === 'xText') v.text = t.value; else v.ai = t.value === '' ? null : Math.max(0, Math.min(qOf(s.qs[s.i])[1].pts, +t.value));
@@ -544,6 +616,7 @@ window.ExamUI = function (ctx) {
   }
   /** Keyboard while answering: A–E or 1–5 choose, ← → move, Enter checks (練習). */
   function onKey(ev) {
+    if (PD.isOpen() && !document.querySelector('dialog[open]')) return PD.onKey(ev);
     const s = sess();
     if (ui.view !== 'run' || !s || s.done || !el() || el().offsetParent === null || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) || ev.metaKey || ev.ctrlKey || ev.altKey || document.querySelector('dialog[open]')) return false;
     const k = ev.key;
@@ -557,9 +630,13 @@ window.ExamUI = function (ctx) {
     return false;
   }
   // leaving the tab pauses a practice clock; a mock exam keeps running, like the real one
-  function leave() { const s = sess(); if (s && !s.done && !s.dur && !s.pauseAt) { s.pauseAt = Date.now(); save(); } clearInterval(timer); document.body.classList.remove('xfocus'); }
+  function leave() { PD.close(); const s = sess(); if (s && !s.done && !s.dur && !s.pauseAt) { s.pauseAt = Date.now(); save(); } clearInterval(timer); document.body.classList.remove('xfocus'); }
   function enter() { const s = sess(); if (s && !s.done && s.pauseAt && ui.view === 'run') { s.paused += Date.now() - s.pauseAt; s.pauseAt = null; } draw(); }
   /** From 練習's top or 怎麼進步: 10 questions of one subject right away. */
   function quickStart(subj) { ui.qs = subj; ui.cat = ''; quick(subj, 10).catch(() => toast('題目載入失敗，請確認網路連線')); }
+  const PD = window.PaperUI({
+    esc, icon, toast, save: () => { save(); }, ex, draw, tick, look: ctx.look, aiBtn: (l, a) => ctx.ai.btn(l, a, 'primary sm'), paper: s => cache[s.pid], score, isRight, ptsOf, grade, gradeUI,
+    recount: s => { recount(s); save(); }, leave: () => { ui.view = 'home'; draw(); },
+  });
   return { draw, enter, leave, onClick, onInput, onChange, onToggle, onKey, quickStart, has: () => INDEX.length > 0 };
 };

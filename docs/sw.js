@@ -54,6 +54,11 @@ self.addEventListener('fetch', e => {
     }
     return res;
   };
+  // a printed page never changes: once here, it isn't asked for again
+  if (/\/exams\/pages\/.+\.webp$/.test(url.pathname)) {
+    e.respondWith(kept(req).then(r => r || fetch(req).then(keep)));
+    return;
+  }
   // a paper: its copy at once, and a newer one (a corrected question) for the next time
   if (/\/exams\//.test(url.pathname)) {
     const net = fetch(req).then(keep);

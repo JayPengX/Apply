@@ -23,7 +23,7 @@ OUT = ROOT / 'data' / 'raw' / 'exams'
 BASE = 'https://www.ceec.edu.tw'
 LISTS = {'gsat': '0J052424829869345634', 'ast': '0J052427633128416650'}
 FIRST_YEAR = 111
-SKIP = {'國寫'}  # an essay paper: nothing to practise as a quiz
+# (國寫, two essays, is only for 像真的考試: paper_pages.py reads it, parse_exams.py leaves it out)
 
 
 def get(url, tries=4):
@@ -54,14 +54,13 @@ def papers():
                 if y < FIRST_YEAR:
                     older = True
                     continue
-                if subj in SKIP:
-                    continue
                 links = [(html.unescape(a), b.strip()) for a, b in re.findall(r'href="([^"]+)"[^>]*>([^<]*)', r)]
                 q = next((a for a, b in links if b == '試題內容' and a.lower().endswith('.docx')), None)
                 pdf = next((a for a, b in links if b == '試題內容' and a.lower().endswith('.pdf')), None)
                 ans = next((a for a, b in links if '答案' in b and a.lower().endswith('.pdf')), None)
                 rub = next((a for a, b in links if '評分原則' in b and a.lower().endswith('.pdf')), None)
-                seen.setdefault((kind, y, subj), {'kind': kind, 'y': y, 'subj': subj, 'q': q, 'pdf': pdf, 'ans': ans, 'rubric': rub})
+                sheet = next((a for a, b in links if '答題卷' in b and a.lower().endswith('.pdf')), None)
+                seen.setdefault((kind, y, subj), {'kind': kind, 'y': y, 'subj': subj, 'q': q, 'pdf': pdf, 'ans': ans, 'rubric': rub, 'sheet': sheet})
             if older or not rows:
                 break
     return sorted(seen.values(), key=lambda p: (p['kind'], -p['y'], p['subj']))
@@ -72,7 +71,12 @@ def main():
     ps = papers()
     for p in ps:
         stem = f"{p['kind']}-{p['y']}-{p['subj']}"
-        for key, ext in (('q', 'docx'), ('pdf', 'pdf'), ('ans', 'pdf'), ('rubric', 'pdf')):
+        for key, ext in (('q', 'docx'), ('pdf', 'pdf'), ('ans', 'pdf'), ('rubric', 'pdf'), ('sheet', 'pdf')):
+            # --pages: only what paper_pages.py needs (the printed pages, the blank answer sheet, and all of 國寫)
+            if '--pages' in sys.argv and key not in ('pdf', 'sheet') and p['subj'] != '國寫':
+                continue
+            if key == 'ans' and p['subj'] == '國寫':
+                continue
             if not p[key]:
                 print('missing', key, stem, file=sys.stderr)
                 continue

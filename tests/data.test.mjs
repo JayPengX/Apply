@@ -1,7 +1,7 @@
 // Data integrity tests: the embedded data must agree with official published facts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const D = require('../build/app-data.json');
@@ -245,4 +245,26 @@ test('every group for students in hardship is marked 扶弱, so nobody else is s
   // a 系 that only keeps a place or two for them stays an ordinary 系
   assert.deepEqual(D.depts.filter(d => marked(d) && !official.has(d.c)).map(d => `${d.c} ${d.n}`), []);
   assert.ok(D.depts.filter(d => official.has(d.c) && !marked(d)).length > 500);
+});
+
+test('every paper’s questions add up: points to each section’s, one answer to a 單選, a page and a box for all', () => {
+  const load = f => { let out; new Function('window', fs.readFileSync(f, 'utf8'))({ examLoaded: x => { out = x; }, paperLoaded: x => { out = x; } }); return out; };
+  const dir = new URL('../docs/exams/', import.meta.url), off = [];
+  const index = JSON.parse(fs.readFileSync(new URL('index.json', dir), 'utf8'));
+  assert.equal(index.length, 72);
+  for (const { id } of index) {
+    const d = load(new URL(id + '.js', dir)), p = load(new URL(`pages/${id}.js`, dir)), qs = d.items.filter(q => q.k === 'q');
+    assert.ok(fs.existsSync(new URL(`pages/${id}-${p.n}.webp`, dir)), id);
+    d.secs.forEach((sec, i) => {
+      const l = qs.filter(q => q.sec === i), each = /每題\s*(\d+(?:\.\d+)?)\s*分/.exec(sec.note || '');
+      const sum = l.reduce((n, q) => n + (q.pts || (each ? +each[1] : sec.pts / l.length)), 0);
+      if (l.length && sec.pts && Math.abs(sum - sec.pts) > 0.01) off.push(`${id} ${sec.name} ${sum}/${sec.pts}`);
+    });
+    for (const q of qs) {
+      if (q.type === 'single' && String(q.ans).length > 1) off.push(`${id}#${q.n} 單選 with ${q.ans}`);
+      if (!p.at[q.n]) off.push(`${id}#${q.n} on no page`);
+      if (q.type === 'open' && !(p.box[q.n] || []).length) off.push(`${id}#${q.n} no box`);
+    }
+  }
+  assert.deepEqual(off, []);
 });

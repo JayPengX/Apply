@@ -1271,6 +1271,7 @@ def topic_of(subj, text):
 
 SUBJ_ID = {'國綜': 'chi', '英文': 'eng', '數學A': 'ma', '數學B': 'mb', '社會': 'soc', '自然': 'sci', '數學甲': 'mj', '數學乙': 'my',
            '歷史': 'his', '地理': 'geo', '公民與社會': 'civ', '物理': 'phy', '化學': 'che', '生物': 'bio'}
+POINTS = json.loads((OUT.parent.parent / 'data/official/exam_points.json').read_text(encoding='utf-8'))
 KIND_NAME = {'gsat': '學測', 'ast': '分科'}
 
 
@@ -1346,6 +1347,17 @@ def write(stems):
                 it.pop('text', None)
         missing = [it.get('n') or it.get('from') for it in items if it.get('complex') and not it.get('img')]
         sid = f"{m['kind']}-{m['y']}-{SUBJ_ID.get(m['subj'], m['subj'])}"
+        # points the text doesn't give plainly (（3 分，左欄勾選正確…）, two parts of one question), read from the printed
+        # papers and checked: every section adds up to its 占 N 分 (tests/data.test.mjs)
+        for it in items:
+            # two letters asked for are never one choice (自然's 「應選 2 項」 among the 單選, 生物's 「哪些正確」)
+            if it['k'] == 'q' and it.get('type') == 'single' and len(str(it.get('ans') or '')) > 1:
+                it['type'] = 'multi'
+            v = POINTS.get(sid, {}).get(str(it.get('n'))) if it['k'] == 'q' else None
+            if v:
+                it['pts'] = v
+            if sid == 'gsat-112-eng' and it.get('n') in (47, 48):
+                it['sec'] = 6
         data = {'id': sid, 'kind': m['kind'], 'y': m['y'], 'subj': m['subj'], 'min': minutes, 'rules': rules, 'secs': secs,
                 'items': items, 'ref': ref_html, 'rubric': rub_all}
         (OUT / f'{sid}.js').write_text('window.examLoaded(' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ');\n', encoding='utf-8')
@@ -1377,5 +1389,5 @@ if __name__ == '__main__':
             for i in items:
                 print(i.get('k'), i.get('n') or i.get('from'), i.get('type'), i.get('ans'), i.get('complex', ''), re.sub('<[^>]+>', '', i.get('html', ''))[:60])
     else:
-        stems = args or sorted({f.name.rsplit('-', 1)[0] for f in RAW.glob('*-q.docx')})
+        stems = args or sorted({f.name.rsplit('-', 1)[0] for f in RAW.glob('*-q.docx') if '國寫' not in f.name})  # (國寫: paper_pages.py)
         write(stems)

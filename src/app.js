@@ -243,7 +243,7 @@ loadAppData().then(D => {
     國: ['#c3334f', '#aa153b', ICON.book], 英: ['#0f6cb6', '#065897', TALK], 數A: ['#7151d2', '#5e3aba', ROOT], 數B: ['#a044af', '#8a2d99', PARTS],
     社: ['#a05604', '#82470c', GLOBE], 自: ['#0a7857', '#016245', FLASK], 聽: ['#546d8e', '#415979', TALK], 識: ['#2763d8', '#114dc0', ''], 實: ['#2763d8', '#114dc0', ''],
     數學甲: ['#7151d2', '#5e3aba', ROOT], 數學乙: ['#a044af', '#8a2d99', PARTS], 歷史: ['#aa5225', '#933d08', ICON.history], 地理: ['#117475', '#065e5f', ICON.pin],
-    公民與社會: ['#4f61d0', '#3d4bb8', SCALE], 物理: ['#03729e', '#0d5d80', '<path d="M13 3 5 13.5h6L10.5 21 19 10h-6.5z"/>'], 化學: ['#0c7768', '#016155', FLASK], 生物: ['#33780e', '#266205', LEAF],
+    國寫: ['#b0366f', '#8f2257', ICON.pencil], 公民與社會: ['#4f61d0', '#3d4bb8', SCALE], 物理: ['#03729e', '#0d5d80', '<path d="M13 3 5 13.5h6L10.5 21 19 10h-6.5z"/>'], 化學: ['#0c7768', '#016155', FLASK], 生物: ['#33780e', '#266205', LEAF],
   };
   for (const [k, n] of [['國', '國綜'], ['英', '英文'], ['數A', '數學A'], ['數B', '數學B'], ['社', '社會'], ['自', '自然']]) SUBJ_LOOK[n] = SUBJ_LOOK[k];
   const hue = x => `--c:${x[0]};--c2:${x[1]}`;
@@ -528,7 +528,7 @@ loadAppData().then(D => {
       // Orbit AI through the Pass's frame (its level and allowance decide, as in any Orbit app).
       ai: (feature, input) => Promise.race([mount() || Promise.reject(new Error('away')), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 20000))]).then(() => {
         const b = frame && frame.contentWindow && frame.contentWindow.orbitBridge;
-        return b && b.ai ? b.ai(feature, input, { timeout: 60000 }) : { error: 'old', why: 'Orbit Pass 還在更新，重新整理這頁再試一次。' };
+        return b && b.ai ? b.ai(feature, input, { timeout: 100000 }) : { error: 'old', why: 'Orbit Pass 還在更新，重新整理這頁再試一次。' };
       }),
       open: () => { if (!online) return toast('Orbit Pass 要在 jaypengx.com/apply/ 上用'); mount().then(() => frame.contentWindow.orbitBridge?.open()); },
     };

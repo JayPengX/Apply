@@ -15,6 +15,18 @@
 "open": 3
 },
 {
+"stem": "gsat-115-國寫",
+"id": "gsat-115-ess",
+"kind": "gsat",
+"y": 115,
+"subj": "國寫",
+"min": 90,
+"n": 2,
+"cats": {},
+"auto": 0,
+"open": 2
+},
+{
 "stem": "gsat-115-英文",
 "id": "gsat-115-eng",
 "kind": "gsat",
@@ -118,6 +130,18 @@
 },
 "auto": 33,
 "open": 3
+},
+{
+"stem": "gsat-114-國寫",
+"id": "gsat-114-ess",
+"kind": "gsat",
+"y": 114,
+"subj": "國寫",
+"min": 90,
+"n": 2,
+"cats": {},
+"auto": 0,
+"open": 2
 },
 {
 "stem": "gsat-114-英文",
@@ -225,6 +249,18 @@
 "open": 3
 },
 {
+"stem": "gsat-113-國寫",
+"id": "gsat-113-ess",
+"kind": "gsat",
+"y": 113,
+"subj": "國寫",
+"min": 90,
+"n": 2,
+"cats": {},
+"auto": 0,
+"open": 2
+},
+{
 "stem": "gsat-113-英文",
 "id": "gsat-113-eng",
 "kind": "gsat",
@@ -328,6 +364,18 @@
 },
 "auto": 34,
 "open": 3
+},
+{
+"stem": "gsat-112-國寫",
+"id": "gsat-112-ess",
+"kind": "gsat",
+"y": 112,
+"subj": "國寫",
+"min": 90,
+"n": 2,
+"cats": {},
+"auto": 0,
+"open": 2
 },
 {
 "stem": "gsat-112-英文",
@@ -434,6 +482,18 @@
 },
 "auto": 34,
 "open": 3
+},
+{
+"stem": "gsat-111-國寫",
+"id": "gsat-111-ess",
+"kind": "gsat",
+"y": 111,
+"subj": "國寫",
+"min": 90,
+"n": 2,
+"cats": {},
+"auto": 0,
+"open": 2
 },
 {
 "stem": "gsat-111-英文",

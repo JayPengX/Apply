@@ -26,7 +26,7 @@ mkdirSync(join(root, 'docs/data'), { recursive: true });
 for (const f of readdirSync(join(root, 'docs/data'))) if (`data/${f}` !== dataFile) rmSync(join(root, 'docs/data', f));
 writeFileSync(join(root, 'docs', dataFile), gz);
 let html = r('src/index.html');
-const parts = { '/*__CSS__*/': css, '__DATA_URL__': './' + dataFile, '/*__INFLATE__*/': js('src/vendor/tiny-inflate.js', 'tiny-inflate'), '/*__LOGIC__*/': js('src/logic.js', 'logic.js'), '/*__EXAM__*/': js('src/exam.js', 'exam.js'), '/*__CARD__*/': js('src/card.js', 'card.js'), '/*__MOTION__*/': js('src/motion.js', 'motion.js'), '/*__APP__*/': js('src/app.js', 'app.js'),
+const parts = { '/*__CSS__*/': css, '__DATA_URL__': './' + dataFile, '/*__INFLATE__*/': js('src/vendor/tiny-inflate.js', 'tiny-inflate'), '/*__LOGIC__*/': js('src/logic.js', 'logic.js'), '/*__INK__*/': js('src/ink.js', 'ink.js'), '/*__PAPER__*/': js('src/paper.js', 'paper.js'), '/*__EXAM__*/': js('src/exam.js', 'exam.js'), '/*__CARD__*/': js('src/card.js', 'card.js'), '/*__MOTION__*/': js('src/motion.js', 'motion.js'), '/*__APP__*/': js('src/app.js', 'app.js'),
   // 考古題: the list of papers (each paper is its own file in docs/exams, loaded when opened)
   '/*__EXAMS__*/': existsSync(join(root, 'docs/exams/index.json')) ? JSON.stringify(JSON.parse(r('docs/exams/index.json')).map(({ stem, ...p }) => p)) : '[]' };
 // the brand (scripts/brand.mjs): the mark inline in the bar, each share card's link carrying its picture's hash

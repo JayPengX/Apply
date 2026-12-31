@@ -1005,9 +1005,9 @@ scenario('考古題', async ok => {
       const now = [...document.querySelectorAll('#xPapers [data-xpaper]')].map(b => b.dataset.xpaper);
       each.push(now.length); now.forEach(x => ids.add(x));
     }
-    return { all: ids.size, most: Math.max(...each), want: window.EXAM_INDEX.length };
+    return { all: ids.size, most: Math.max(...each), want: window.EXAM_INDEX.filter(p => p.subj !== "國寫").length };
   });
-  ok(reach.all === reach.want && reach.want >= 50 && reach.most <= 6, `every paper is under its subject: ${JSON.stringify(reach)}`);
+  ok(reach.all === reach.want && reach.want >= 50 && reach.most <= 6, `every paper is under its subject (國寫 needs a bigger screen: desk.mjs): ${JSON.stringify(reach)}`);
   // practice: choose, cross out, check
   await paper(page, 'gsat-115-eng');
   await page.click('#xMode [data-xact="practice"]');
