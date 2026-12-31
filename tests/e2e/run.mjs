@@ -48,6 +48,11 @@ async function go(page, tab) {
   else await page.evaluate(t => { location.hash = '#' + t; }, tab);
   await page.waitForFunction(t => !document.querySelector('#view-' + t).hidden, tab);
 }
+/** Close the 系 that is open, and wait for the way back to be done (an address set before it would be undone by it). */
+async function shut(page) {
+  await page.click('#dClose');
+  await page.waitForFunction(() => !document.querySelector('#detail').open && !/^#[du]=/.test(location.hash));
+}
 /** Something in the ⋯ menu. */
 async function menu(page, sel) {
   await page.click('#menuBtn');
@@ -438,7 +443,7 @@ scenario('a 系, back, links', async ok => {
   await page.waitForSelector('#detail[open]');
   ok((await page.locator('#dTitle').innerText()) === '中國文學系', 'a link opens its 系');
   ok((await page.locator('#dSchool').innerText()).endsWith('大學') && (await page.locator('#dScroll').evaluate(e => e.scrollTop)) === 0, 'with its school on top');
-  await page.click('#dClose');
+  await shut(page);
   ok(await page.waitForFunction(() => !/#d=/.test(location.hash) && !document.querySelector('#view-explore').hidden, null, { timeout: 3000 }).then(() => true, () => false), 'closing it clears the link and leaves 校系');
   await page.goto(URL_ + '#f=' + encodeURIComponent('資訊'));
   await page.waitForFunction(() => document.querySelector('#explore h1')?.textContent === '資訊');
@@ -459,12 +464,12 @@ scenario('候選, 志願, 準備清單, 報告', async ok => {
   ok(a.x + a.width <= b.x + 1 && (await page.locator('.row.on').count()) === 1, 'on a computer the 系 opens beside its list');
   await page.locator('.row .r-main').nth(1).click();
   ok((await page.locator('.row').nth(1).getAttribute('class')).includes('on'), 'and the next row swaps it');
-  await page.click('#dClose');
+  await shut(page);
   await page.waitForFunction(() => /^#f=/.test(location.hash));
   // seven 候選, one school at most twice so no school's own limit gets in the way
   const codes = await page.evaluate(() => { const by = {}; return window.__app.D.depts.filter(d => d.g.includes('法政') && d.r115 && !d.cats.length && (by[d.sid] = (by[d.sid] || 0) + 1) <= 1).slice(0, 7).map(d => d.c); });
   for (const c of codes) await page.evaluate(x => { location.hash = '#d=' + x; }, c).then(() => page.click(`#dFoot [data-fav="${c}"]`));
-  await page.click('#dClose');
+  await shut(page);
   await go(page, 'plan');
   ok((await page.locator('#favList [data-cand]').count()) === 7 && (await page.locator('#planList [data-code]').count()) === 0, '＋ collects 候選');
   for (let i = 0; i < 6; i++) await page.click(`#favList [data-plan="${codes[i]}"]`);
@@ -473,7 +478,7 @@ scenario('候選, 志願, 準備清單, 報告', async ok => {
   await page.click(`#favList [data-open="${codes[6]}"]`);
   await page.click(`#dFoot [data-plan="${codes[6]}"]`);
   ok((await page.locator('#toast').innerText()).includes('6 個') && (await page.evaluate(() => window.__app.st().plan.length)) === 6, 'and a seventh from its page is refused');
-  await page.click('#dClose');
+  await shut(page);
   await page.click('#planMore summary');
   ok((await page.locator('#plan .check').count()) > 2, 'the checks are there');
   await page.click('[data-act="planEdit"]');
@@ -636,13 +641,26 @@ scenario('模考 and 分科', async ok => {
   await page.locator('.row .r-main').first().click();
   await page.waitForSelector('#detail[open]');
   ok(/^#u=/.test(new URL(page.url()).hash) && (await page.locator('#dMeta').innerText()).includes('分發入學') && /走申請/.test(await page.locator('#dVerdict').innerText()), 'a 分發 系組 opens its own page, one line to the 申請 one');
-  await page.click('#dClose');
+  await shut(page);
   await page.evaluate(() => { location.hash = '#path'; });
   await page.waitForSelector('#path .lane');
   ok((await page.locator('#path .lane').count()) === 2 && (await page.locator('.path-v').innerText()).length > 4, '哪條路適合我: both paths and one verdict');
   const pathSays = () => page.evaluate(() => { const v = document.querySelector('.path-v').innerText, heroes = [...document.querySelectorAll('#path .lane.hero h2')].map(x => x.innerText); return { slip: /分科是用學測排名估的/.test(document.querySelector('#path').innerText), fits: heroes.length === 1 && (heroes[0] === '分發入學') === /值得拚/.test(v) }; });
   const typed = await pathSays();
   const estimated = await page.evaluate(() => { const st = window.__app.st(); window.__ast = [st.ast, st.src]; st.ast = null; st.src = 'test'; window.__app.render(); }).then(pathSays);
+  // Jay 12-31: "no way to view how the 分科 is converted": each number with where it comes from,
+  // 分科 math not taken for granted from the lower half, and a tap takes a subject in or out
+  const cardOf = s => page.evaluate(s => { const st = window.__app.st(); st.ast = null; Object.assign(st.scores, s); window.__app.render(); return Object.fromEntries([...document.querySelectorAll('#astCard [data-astpick]')].map(b => [b.dataset.astpick, b.getAttribute('aria-pressed') === 'true' ? b.querySelector('.n').innerText : ''])); }, s);
+  const was = await page.evaluate(() => ({ ...window.__app.st().scores }));
+  const weak = await cardOf({ 國: '11', 英: '13', 數A: '', 數B: '3', 社: '12', 自: '' }), strong = await cardOf({ 數B: '12' });
+  ok(/^約 \d+$/.test(weak.歷) && weak.數乙 === '' && /^約 \d+$/.test(strong.數乙) && !('物' in weak), `分科 from 學測, math only from the upper half (${JSON.stringify([weak, strong])})`);
+  const lanes = () => page.locator('#path .lane-n').last().innerText();
+  const n0 = await lanes();
+  await page.click('#astCard [data-astpick="數乙"]');
+  ok((await lanes()) !== n0 && (await page.locator('#astCard [data-astpick="數乙"]').getAttribute('aria-pressed')) === 'false', 'a tap takes 數乙 out and the 分發 count follows');
+  await page.click('#astCard [data-act="astReset"]');
+  ok((await lanes()) === n0, '改回自動 puts it back');
+  await page.evaluate(s => { window.__app.st().scores = s; }, was);
   await page.evaluate(() => { [window.__app.st().ast, window.__app.st().src] = window.__ast; window.__app.render(); });
   ok(typed.fits && estimated.fits, 'the blue card is the path the verdict names');
   ok(!typed.slip && estimated.slip, 'estimated 分科: it says how far the estimate can miss; your own numbers: it does not');
@@ -657,7 +675,7 @@ scenario('模考 and 分科', async ok => {
   await page.click('#path [data-act="astEdit"]');
   await page.click('[data-astmode="歷:"]');
   ok((await page.evaluate(() => window.__app.evaluateUac('0001').tier)) === '不符', 'not taking 歷史 → 臺大中文 (uses 歷史) is out');
-  await page.click('[data-act="astReset"]');
+  await page.click('[data-act="astReset"]:visible');
   await page.evaluate(() => { window.__app.st().f.path = 'app'; window.__app.render(); });
 
   // 試算 is on the 模考's own 級分 and 五標: unchanged, it gives exactly the current 落點
@@ -680,7 +698,7 @@ scenario('模考 and 分科', async ok => {
   await page.waitForSelector('#detail[open]');
   const dd = await page.locator('#dBody').innerText();
   ok(dd.includes('翰林第三次') && /英文 均標\s*6 級分以上/.test(dd), 'and the 系 page says so');
-  await page.click('#dClose');
+  await shut(page);
   ok(/三模|第三次/.test(await page.locator('#scorePill').innerText()), 'the scores at the top name the 模考');
   await page.click('#scorePill');
   await page.click('#ctxSheet .srccard[data-src="test"]');
@@ -736,7 +754,7 @@ for (const [label, width] of [['390', 390], ['320', 320]]) scenario(`every scree
   await page.locator('.row .r-main').first().click();
   await page.evaluate(() => document.querySelectorAll('#dBody .dfold').forEach(d => { d.open = true; }));
   await look('a 系');
-  await page.click('#dClose');
+  await shut(page);
   for (const [tab, wait] of [['plan', '#planList'], ['prep', '#prep .rmx'], ['exam', '#xBoost [data-act]'], ['boost', '#boost .gains'], ['path', '#path .lane'], ['scores', '#scorePanel'], ['trend', '#trend h1'], ['guide', '#guide h1']]) {
     await go(page, tab);
     await page.waitForSelector(wait);

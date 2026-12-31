@@ -227,19 +227,21 @@
     }
 
     // 成績: a chip a subject, three a row
-    if (spec.scores.length) {
-      card('成績', (parts, at) => {
+    const tiles3 = (title, list, sub) => {
+      card(title, (parts, at) => {
         const cols = 3, gap = 16, cw = (IN - 2 * P - (cols - 1) * gap) / cols, ch = 150;
-        spec.scores.forEach((s, i) => parts.push((ctx, yy) => {
+        list.forEach((s, i) => parts.push((ctx, yy) => {
           const x = M + P + (i % cols) * (cw + gap), top = yy + at + Math.floor(i / cols) * (ch + gap);
           ctx.fillStyle = s.c || '#f3f5fa'; ctx.globalAlpha = s.c ? 0.1 : 1; rr(ctx, x, top, cw, ch, 22); ctx.fill(); ctx.globalAlpha = 1;
           ctx.fillStyle = s.c || C.muted; ctx.font = font(700, 26); ctx.fillText(s.name, x + 22, top + 40);
           ctx.font = font(700, s.v ? 56 : 34); ctx.fillText(s.v || '沒考', x + 22, top + 100);
           if (s.note) { ctx.font = font(600, 22); ctx.fillStyle = C.muted; ctx.fillText(wrap(ctx, s.note, cw - 40)[0] || '', x + 22, top + 134); }
         }));
-        return Math.ceil(spec.scores.length / cols) * (ch + gap) - gap;
-      }, { sub: '級分 · 標 · 在 115 考生排前幾 %' });
-    }
+        return Math.ceil(list.length / cols) * (ch + gap) - gap;
+      }, { sub });
+    };
+    if (spec.scores.length) tiles3('成績', spec.scores, '級分 · 標 · 在 115 考生排前幾 %');
+    if ((spec.ast || []).length) tiles3('走分發的話，分科算這幾科', spec.ast, '滿分 60 · 學測排前幾 %，就當分科也排那裡，通常偏高');
 
     // a list of checks: a coloured dot, a title, its line
     const checks = (title, items, sub) => card(title, (parts, at) => {
