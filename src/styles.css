@@ -224,15 +224,15 @@ body.xfocus :is(.appbar, .bottomnav) { display: none; }
 .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; white-space: nowrap; border-radius: 12px; }
 .mark { display: block; width: 34px; height: 34px; border-radius: 12px; overflow: hidden; }
 .mark svg { display: block; width: 100%; height: 100%; }
-.spill { display: inline-flex; align-items: center; gap: 14px; min-width: 0; min-height: 46px; padding: 3px 5px 3px 16px; border: 0; border-radius: 999px; background: var(--brand-soft); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 55%, transparent); color: var(--text); text-align: left; white-space: nowrap; }
-.sp-b { flex: 1; display: grid; gap: 1px; min-width: 0; }
-.spill small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 600; line-height: 15px; color: var(--brand-text); }
-.sp-s { display: flex; gap: 11px; line-height: 20px; }
-.spill .sc { display: flex; align-items: baseline; gap: 2px; flex: none; }
-.spill .sc i { font-style: normal; font-size: 12px; color: var(--text-2); }
-.spill .sc b { display: inline-block; font-size: 17px; font-weight: 700; }
-.sp-go { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 36px; padding: 0 8px 0 13px; border-radius: 999px; background: var(--ink); color: var(--on-ink); font-size: 14px; font-weight: 600; }
-.spill.noscore { justify-content: center; gap: 8px; padding: 3px 20px; background: var(--ink); box-shadow: none; color: var(--on-ink); font-size: 16px; font-weight: 600; }
+.spill { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--text); text-align: left; white-space: nowrap; }
+.sp-s { display: flex; flex: none; gap: 5px; }
+.spill .tile { place-content: center; height: 44px; }
+.spill .tile i { font-style: normal; font-size: 11px; font-weight: 600; line-height: 14px; }
+.spill .tile b { display: block; font-size: 19px; font-weight: 700; line-height: 21px; }
+.sp-n { display: flex; align-items: center; gap: 3px; min-width: 0; font-size: 16px; font-weight: 600; }
+.sp-n span { overflow: hidden; text-overflow: ellipsis; }
+.sp-n .i { flex: none; color: var(--text-3); }
+.spill.noscore { gap: 8px; padding: 0 20px; border-radius: 999px; background: var(--ink); color: var(--on-ink); font-size: 16px; font-weight: 600; }
 .tabs { isolation: isolate; display: flex; gap: 4px; margin-left: auto; }
 .tab { position: relative; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--text-2); font-weight: 600; white-space: nowrap; }
 .tab[aria-current="page"], .tab[aria-current="page"]:hover { background: none; color: var(--brand-text); }
@@ -1217,7 +1217,6 @@ body.xfocus #main { padding-bottom: 0; }
   .brand, .tabs { display: none; }
   #menuBtn { margin-left: auto; }
   .appbar-in { gap: 6px; }
-  .spill { flex: 1; max-width: 520px; }
   .wrap { padding-bottom: calc(var(--nav-h) + 32px + env(safe-area-inset-bottom, 0px)); }
   .bottomnav { position: fixed; inset: auto 0 0 0; z-index: 40; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); background: var(--surface); }
   .bnav { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; min-height: var(--nav-h); border: 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 600; line-height: 1.2; }
@@ -1236,29 +1235,25 @@ body.xfocus #main { padding-bottom: 0; }
   .nxt { padding-block: 10px; }
 }
 @media (max-width: 439px) {
-  .spill.many { gap: 6px; padding-left: 13px; }
-  .many .sp-s { gap: 6px; }
-  .spill.many .sc { gap: 1px; }
-  .spill.many .sc i { font-size: 11px; }
-  .spill.many .sc b { font-size: 15px; letter-spacing: -.02em; }
+  .many .sp-s { gap: 4px; }
+  .spill.many { gap: 8px; }
+  .many .tile { width: 34px; }
+  .spill.many .tile b { font-size: 17px; }
+  .many .sp-n { font-size: 14px; }
 }
 @media (max-width: 359px) {
-  .spill.many { padding-left: 12px; }
-  .many .sp-s { gap: 3px; }
-  .spill.many .sc { gap: 0; }
-  .spill.many .sc i { font-size: 10px; }
-  .spill.many .sc b { font-size: 14px; }
-  .many .sp-go { width: 36px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  .spill, .spill.many { gap: 7px; }
+  .sp-s { gap: 4px; }
+  .spill .tile { width: 36px; }
+  .spill.many .tile { width: 32px; }
+  .sp-n { font-size: 14px; }
+  .many .sp-n span { display: none; }
   .areas .n { display: none; }
   .sc .sbadge { width: 32px; height: 32px; font-size: 12px; }
   .sc .sbadge.s3 { font-size: 10px; }
   .fld.sc { padding-inline: 8px 4px; gap: 7px; }
   .sc .fld-t > b { font-size: 14px; }
   .sc small, .sc small b { font-size: 12px; }
-  .spill { gap: 6px; padding-left: 12px; }
-  .sp-s { gap: 7px; }
-  .spill .sc b { font-size: 15px; }
-  .sp-go { padding-inline: 8px 4px; }
   .d-foot .btn { padding: 0 12px; font-size: 14px; }
   .d-foot .ghost .i { display: none; }
   .r-main { gap: 10px; padding-left: 10px; }

@@ -2959,12 +2959,13 @@ loadAppData().then(D => {
     renderPill();
   }
   let pillWas = {};
-  /** The scores every 落點 uses, at the top of every screen, named and with 換 on it (Jay 12-31: "more noticable"): a tap switches or edits them. */
+  /** The scores every 落點 uses, at the top of every screen, each on its subject's colour (Jay 12-31: "more noticable"; a
+   *  tinted, outlined pill with 換 in it was "so ugly"), then which scores they are. A tap switches or edits them. */
   function renderPill() {
     const c = cur(), has = hasScores(c.S), b = $('#scorePill');
     const ks = SCORE_KEYS.filter(k => L.val(c.thS, k) != null), now = Object.fromEntries(ks.map(k => [k, L.val(c.thS, k)]));
-    const txt = ks.map(k => `${ABBR[k]}${now[k]}`).join(' '), name = c.mock ? mName(c.mock) : '學測級分';
-    b.innerHTML = has ? `<span class="sp-b"><small>${esc(name)}</small><span class="sp-s">${ks.map(k => `<span class="sc"><i>${ABBR[k]}</i><b class="num" data-k="${k}">${now[k]}</b></span>`).join('')}</span></span><span class="sp-go">換${icon('chevD', 'sm')}</span>` : `${icon('edit', 'sm')}<span>輸入成績</span>`;
+    const txt = ks.map(k => `${ABBR[k]}${now[k]}`).join(' '), name = c.mock ? c.mock.n.replace('學測模擬考', '模考') : '學測級分';
+    b.innerHTML = has ? `<span class="sp-s">${ks.map(k => `<span class="tile" style="${hue(SUBJ_LOOK[k])}"><i>${ABBR[k]}</i><b class="num" data-k="${k}">${now[k]}</b></span>`).join('')}</span><span class="sp-n"><span>${esc(name)}</span>${icon('chevD', 'sm')}</span>` : `${icon('edit', 'sm')}<span>輸入成績</span>`;
     b.classList.toggle('noscore', !has);
     b.classList.toggle('many', ks.length > 4);
     b.setAttribute('aria-label', has ? `用「${c.name}」：${txt}。換成績或改級分` : '輸入成績');
